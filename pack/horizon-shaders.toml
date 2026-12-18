@@ -1,0 +1,330 @@
+schema = 1
+id = "shallows_031"
+name = "Shallows 0.3.31"
+version = "0.3.31"
+api = "0.2"
+authors = ["HellOwhatAs"]
+license = "MIT"
+description = "Dynamic skies, shadows and water with vanilla lighting. See the sky and shore reflected in the waves, or dive below the surface."
+
+shared = ["air.wgsl"]
+
+# Exact sprite names only. Keep pale metal veins separate from saturated colours.
+[[materials]]
+id = 1
+sprites = [
+    "block/iron_ore", "block/deepslate_iron_ore",
+    "block/copper_ore", "block/deepslate_copper_ore",
+]
+
+[[materials]]
+id = 2
+sprites = ["block/coal_ore", "block/deepslate_coal_ore"]
+
+[[materials]]
+id = 3
+sprites = ["block/nether_gold_ore", "block/nether_quartz_ore"]
+
+[[materials]]
+id = 4
+sprites = ["block/ancient_debris_top", "block/ancient_debris_side"]
+
+[[materials]]
+id = 5
+sprites = [
+    "block/diamond_ore", "block/deepslate_diamond_ore",
+    "block/emerald_ore", "block/deepslate_emerald_ore",
+    "block/gold_ore", "block/deepslate_gold_ore",
+    "block/lapis_ore", "block/deepslate_lapis_ore",
+    "block/redstone_ore", "block/deepslate_redstone_ore",
+]
+
+[[textures]]
+id = "sl_field"
+file = "field.png"
+filter = "linear"
+wrap = "repeat"
+
+[[textures]]
+id = "sl_wave_mip"
+file = "wave_mip.png"
+filter = "linear"
+wrap = "repeat"
+
+[[textures]]
+id = "sl_extent"
+file = "extent.png"
+filter = "linear"
+wrap = "repeat"
+
+[frame]
+fog = "pack"
+
+[sky]
+files = ["dome.wgsl"]
+sun_path_rotation = -15.0
+name = "Sky"
+file = "sky.wgsl"
+clouds = false
+sun = false
+moon = false
+stars = false
+
+[entity]
+file = "entity.wgsl"
+files = ["fog.wgsl", "sun.wgsl"]
+name = "Shallows entities"
+
+[material]
+files = ["fog.wgsl", "sun.wgsl", "water.wgsl", "surface.wgsl", "underwater.wgsl"]
+file = "material.wgsl"
+name = "Shallows"
+
+[shadow]
+resolution = 1536
+distance = 64.0
+option = "cast_shadows"
+resolution_option = "map_size"
+distance_option = "map_range"
+
+[[pages]]
+id = "main"
+name = "General"
+description = "Choose a category. Water & Refraction controls water on both sides of the surface. Each side has its own reflection settings."
+columns = 1
+items = ["page:sky", "page:lighting", "page:surface", "page:reflection", "page:waves", "page:dive"]
+
+[[pages]]
+id = "sky"
+name = "Sky & Weather"
+description = "Clouds change with the weather in both the sky and its reflection."
+columns = 1
+items = ["cloud_amount", "cloud_thickness", "cloud_speed"]
+
+[[pages]]
+id = "lighting"
+name = "Lighting & Shadows"
+description = "Enable Real-Time Shadows for sunlight through windows. Directional Shading and Glowing Ores work independently."
+columns = 1
+items = ["sun_shading", "cast_shadows", "map_size", "map_range", "ore_glow"]
+
+[[pages]]
+id = "surface"
+name = "Water & Refraction"
+description = "Natural Water toggles all water effects. Refraction works on both sides. Absorption affects how deep you can see from above."
+columns = 1
+items = ["sky_sheen", "water_bend", "water_opacity"]
+
+[[pages]]
+id = "reflection"
+name = "Surface Reflections"
+description = "These settings apply above water. Use Underwater View to adjust reflections when diving."
+columns = 1
+items = ["water_reflect", "screen_reflection"]
+
+[[pages]]
+id = "waves"
+name = "Waves & Filtering"
+description = "Waves affect both sides of the surface. Increase Wave Filtering if open water shimmers as you move."
+columns = 1
+items = ["wave_scale", "wave_size", "wave_speed", "wave_filter"]
+
+[[pages]]
+id = "dive"
+name = "Underwater View"
+description = "Adjust visibility, the view overhead and riverbed reflections. Set shoreline distortion under Water & Refraction."
+columns = 1
+items = ["dive_haze", "dive_angle", "dive_reflection"]
+
+# The page hierarchy defines display order. Keep option indices stable.
+# Sky & weather
+
+[[options]]
+id = "cloud_amount"
+name = "Cloud Cover"
+description = "Sets cloud cover in fair weather. Rain adds more clouds. Set to 0 to hide clouds and their reflections in all weather."
+type = "float"
+min = 0.00
+max = 1.00
+step = 0.05
+default = 0.45
+
+[[options]]
+id = "cloud_thickness"
+name = "Cloud Thickness"
+description = "Thicker clouds let less light through and appear denser in the sky and on the water."
+type = "float"
+min = 0.30
+max = 2.00
+step = 0.10
+default = 1.00
+
+[[options]]
+id = "cloud_speed"
+name = "Cloud Speed"
+description = "Controls cloud movement and shape changes. At 0, clouds stay still while weather and lighting can still change."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.10
+default = 1.00
+
+# Lighting & shadows
+
+[[options]]
+id = "sun_shading"
+name = "Directional Shading"
+description = "Darkens shaded faces based on orientation, skylight and block light. Works even with Real-Time Shadows off."
+type = "bool"
+default = true
+
+[[options]]
+id = "cast_shadows"
+name = "Real-Time Shadows"
+description = "Casts shadows from terrain, trees and window bars. Controls direct sunlight indoors. Turn off to skip the shadow map."
+type = "bool"
+default = true
+
+[[options]]
+id = "map_size"
+name = "Shadow Resolution"
+description = "Requires Real-Time Shadows. At a fixed distance, higher resolutions sharpen fine shadows but use more video memory."
+type = "choice"
+values = ["256", "512", "768", "1024", "1536", "2048", "3072", "4096"]
+default = "1536"
+
+[[options]]
+id = "map_range"
+name = "Shadow Distance (blocks)"
+description = "Requires Real-Time Shadows. At a fixed resolution, longer distances reduce shadow detail up close."
+type = "choice"
+values = ["32", "48", "64", "96", "128", "160", "192", "256"]
+default = "64"
+
+# Water controls in their original serialisation order
+
+[[options]]
+id = "sky_sheen"
+name = "Natural Water"
+description = "Toggles waves, absorption, refraction, reflections and underwater fog. Turn off for vanilla water and fog with custom lighting."
+type = "bool"
+default = true
+
+[[options]]
+id = "screen_reflection"
+name = "Shore Reflections (SSR)"
+description = "Requires Natural Water and Reflection Strength above 0. Reflects on-screen scenery. Waves, sky and highlights remain when off."
+type = "bool"
+default = true
+
+[[options]]
+id = "water_reflect"
+name = "Reflection Strength"
+description = "At 1.00, sky and shore reflections follow the Fresnel equations. At 0, reflections stop. Absorption and refraction remain."
+type = "float"
+min = 0.00
+max = 1.30
+step = 0.05
+default = 1.00
+
+[[options]]
+id = "water_bend"
+name = "Refraction"
+description = "Bends the riverbed view from above and compresses the shore from below. At 0, absorption and reflections still work."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.05
+default = 1.00
+
+[[options]]
+id = "water_opacity"
+name = "Water Absorption"
+description = "Higher values hide deep terrain from above and make water sides more opaque. Underwater Fog controls visibility when diving."
+type = "float"
+min = 0.30
+max = 0.90
+step = 0.02
+default = 0.54
+
+# Waves
+
+[[options]]
+id = "wave_scale"
+name = "Wave Strength"
+description = "Controls ripples above and below water. At 0, the waves disappear, but refraction can still bend the view from below."
+type = "float"
+min = 0.00
+max = 1.50
+step = 0.05
+default = 0.90
+
+[[options]]
+id = "wave_size"
+name = "Wave Size"
+description = "Higher values space wave crests farther apart."
+type = "float"
+min = 0.60
+max = 3.00
+step = 0.10
+default = 1.60
+
+[[options]]
+id = "wave_speed"
+name = "Wave Speed"
+description = "Set to 0 to freeze the waves. Reflections still respond to your viewing angle and changes in lighting."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.10
+default = 1.00
+
+[[options]]
+id = "wave_filter"
+name = "Wave Filtering"
+description = "Filters fine ripples and softens distant reflections. Higher values start filtering sooner. At 0, distant water may shimmer."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.10
+default = 1.00
+
+# Underwater view
+
+[[options]]
+id = "dive_haze"
+name = "Underwater Fog"
+description = "Lower values make terrain and creatures clearer. At 0, a slight water tint and a fade in the distance remain."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.10
+default = 1.00
+
+[[options]]
+id = "dive_reflection"
+name = "Underwater Reflections"
+description = "Controls riverbed reflections. Set to 0 to skip them. Midrange values may compute both transmission and reflection."
+type = "float"
+min = 0.00
+max = 1.00
+step = 0.10
+default = 1.00
+
+[[options]]
+id = "dive_angle"
+name = "Window Half-Angle (°)"
+description = "Measured from straight up. Wider angles reveal more shore, change refraction and shift where reflections begin. Default is 62°."
+type = "float"
+min = 45.00
+max = 72.00
+step = 1.00
+default = 62.00
+
+# Append new controls so existing indices do not move.
+[[options]]
+id = "ore_glow"
+name = "Glowing Ores"
+description = "Brightens exposed veins, including deepslate ores, Nether ores and ancient debris. Emits no light onto nearby blocks."
+type = "bool"
+default = false

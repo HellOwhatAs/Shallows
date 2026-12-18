@@ -1,0 +1,68 @@
+name: Check and release Shallows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: python3 build.py --check
+      - run: python3 -m unittest discover -s tests -v
+      - name: Identify an explicit release
+        id: version
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import tomllib, pathlib; print(tomllib.loads(pathlib.Path("pack/horizon-shaders.toml").read_text())["version"])')
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          elif [[ "$(git log -1 --format=%s)" != "Release Shallows $tag" ]]; then
+            exit 0
+          fi
+          test -s "releases/$tag.md"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check
+    if: github.event_name == 'push' && needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build both languages
+        run: |
+          python3 build.py
+          (cd dist && sha256sum *.hshader > SHA256SUMS)
+      - name: Publish and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            # The GitHub API rejects an attempt to create a tag that already exists.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent
+          fi
+          gh release create "$TAG" --verify-tag --title "Shallows $TAG" \
+            --notes-file "releases/$TAG.md" dist/*.hshader dist/SHA256SUMS
+          gh release download "$TAG" --dir verified
+          cmp dist/SHA256SUMS verified/SHA256SUMS
+          (cd verified && sha256sum -c SHA256SUMS)
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets

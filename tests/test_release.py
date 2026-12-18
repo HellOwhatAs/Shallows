@@ -1,0 +1,383 @@
+"""Source and package checks. No Horizon installation is required."""
+from copy import deepcopy
+from io import BytesIO
+import re
+import tomllib
+import unittest
+from zipfile import ZipFile
+
+import build
+
+
+class ShallowsRelease(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cfg = tomllib.loads((build.PACK / build.MANIFEST).read_text(encoding="utf-8"))
+        cls.files = build.inputs(cls.cfg)
+        cls.material = "\n".join(cls.files[path].decode() for path in build.stage_paths(cls.cfg, "material"))
+
+    def test_release_defaults(self):
+        opts = build.index(self.cfg["options"])
+        self.assertEqual(len(opts), 20)
+        self.assertNotIn("terrain_mirror", opts)
+        self.assertNotIn("reflection", self.cfg)
+        self.assertNotIn("post", self.cfg)
+        self.assertEqual(self.cfg["sky"]["sun_path_rotation"], -15.0)
+        self.assertNotIn("scale", self.cfg["sky"])
+        for key, default in {"sky_sheen": True, "cast_shadows": True, "sun_shading": True,
+                             "screen_reflection": True, "ore_glow": False,
+                             "dive_reflection": 1.0, "water_bend": 1.0,
+                             "map_size": "1536", "map_range": "64", "dive_angle": 62.0,
+                             "wave_size": 1.6, "wave_scale": 0.9, "wave_filter": 1.0,
+                             "wave_speed": 1.0, "water_reflect": 1.0}.items():
+            self.assertEqual(opts[key]["default"], default, key)
+        self.assertEqual([len(p["items"]) for p in self.cfg["pages"]], [6, 3, 5, 3, 2, 4, 3])
+
+    def test_ore_sprites_and_control(self):
+        self.assertEqual(self.cfg["options"][19]["id"], "ore_glow")
+        self.assertIn("ore_glow", build.index(self.cfg["pages"])["lighting"]["items"])
+        self.assertNotIn("lights", self.cfg)
+        expected = {
+            "block/nether_gold_ore": 3, "block/nether_quartz_ore": 3,
+            "block/ancient_debris_side": 4, "block/ancient_debris_top": 4,
+        }
+        for host in ("", "deepslate_"):
+            for ore in ("coal", "diamond", "iron", "gold", "copper", "emerald", "lapis", "redstone"):
+                expected[f"block/{host}{ore}_ore"] = {"coal": 2, "iron": 1, "copper": 1}.get(ore, 5)
+        pairs = [(sprite, group["id"]) for group in self.cfg["materials"] for sprite in group["sprites"]]
+        self.assertCountEqual(pairs, expected.items())
+        m = self.files["material.wgsl"].decode()
+        self.assertIn("if !ore_glow || input.material == 0u", m)
+        self.assertIn("sl_ore(original.rgb, input)", m)
+        self.assertIn("sl_ore(sunlit, input)", m)
+
+    def test_ore_edge_emission(self):
+        src = self.files["material.wgsl"].decode().split("fn sl_ore(")[1].split("fn sl_shade(")[0]
+        self.assertNotIn("textureSample", src)
+        self.assertNotIn("textureLoad", src)
+        self.assertIn("return max(lit, glow);", src)
+        self.assertIn("input.material == 5u", src)
+        limit = float(re.search(r"lo - ([0-9.]+) [*] chroma", src)[1])
+        # With a neutral host, the gray component of light emitted at a
+        # filtered edge stays bounded by the vein colour mixed into it.
+        for colour in ((45, 89, 201), (65, 226, 211), (45, 226, 108), (246, 210, 72), (229, 13, 12)):
+            for i in range(33):
+                t = i / 32
+                sample = [((126 * (1 - t) + t * v) / 255) ** 2.2 for v in colour]
+                chroma = max(sample) - min(sample)
+                reduced = [x - max(0, min(sample) - limit * chroma) for x in sample]
+                self.assertGreaterEqual(min(reduced), 0)
+                self.assertLessEqual(min(reduced), limit * chroma + 1e-6)
+                if i == 32:
+                    self.assertEqual(sample, reduced)
+
+    def test_window_and_reflection_budget(self):
+        self.assertIn("dome.wgsl", self.cfg["sky"]["files"])
+        self.assertIn(b"sl_dome(", self.files["sky.wgsl"])
+        self.assertNotIn("sl_dome(", self.material)
+        self.assertNotIn("sl_crossing(", self.material)
+        dive = self.files["underwater.wgsl"].decode()
+        self.assertNotRegex(re.sub(r"//.*", "", dive), r"\b(?:for|while|loop)\b")
+        bed = dive.split("fn sl_bed_return(")[1].split("fn sl_return_light(")[0]
+        self.assertEqual(bed.count("sl_depth("), 2)
+        self.assertEqual(bed.count("sl_scene("), 1)
+        self.assertLess(bed.index("if certainty <= 0.0"), bed.index("sl_scene("))
+        uv = dive.split("fn sl_window_uv(")[1].split("fn sl_straight(")[0]
+        self.assertNotRegex(uv, r"sl_(?:depth|scene|height)\(")
+        self.assertIn("sl_height(center, z) - input.position.y", dive)
+        self.assertNotIn("sl_coast(", dive)
+        self.assertNotIn("sl_underside(", self.files["surface.wgsl"].decode())
+
+    def test_dive_modes(self):
+        pages = build.index(self.cfg["pages"])
+        self.assertEqual(pages["dive"]["items"], ["dive_haze", "dive_angle", "dive_reflection"])
+        self.assertEqual(pages["reflection"]["items"], ["water_reflect", "screen_reflection"])
+        self.assertEqual(pages["surface"]["items"], ["sky_sheen", "water_bend", "water_opacity"])
+        code = self.files["underwater.wgsl"].decode()
+        for key in ("dive_ssr", "dive_depth", "screen_reflection"):
+            self.assertNotIn(key, code)
+        self.assertIn("water_bend > 0.0 && shape.reach > 0.0", code)
+        self.assertIn("if weight <= 0.035", code)
+        self.assertLess(code.index("ready && !warp && dive_reflection == 0.0"), code.index("sl_slopes("))
+
+    def test_independent_stage_dependencies(self):
+        cfg = deepcopy(self.cfg)
+        cfg["material"]["files"].remove("fog.wgsl")  # still present in entity
+        with self.assertRaisesRegex(ValueError, "missing functions in material"):
+            build.validate(cfg, build.inputs(cfg))
+        cfg = deepcopy(self.cfg)
+        cfg["material"]["files"].append("water.wgsl")
+        with self.assertRaisesRegex(ValueError, "repeated include"):
+            build.inputs(cfg)
+
+    def test_shortcuts(self):
+        above = self.files["surface.wgsl"].decode().split("fn sl_surface(")[1]
+        self.assertLess(above.index("if nearby.a < 1.0"), above.index("sl_environment("))
+        entry = self.files["material.wgsl"].decode().split("fn material(")[1]
+        self.assertLess(entry.index("sl_surface("), entry.index("sl_sunlit("))
+        self.assertIn("return Surface(sl_underside(input, body))", entry)
+        self.assertIn("if fade <= 0.0 { return none; }", self.files["sun.wgsl"].decode())
+        self.assertIn("if metres <= SL_CLEAR_PATH { return c; }", self.files["fog.wgsl"].decode())
+
+    def test_every_control_once(self):
+        build.validate_pages(self.cfg)
+        for defect in ("duplicate", "missing", "unknown", "cycle"):
+            with self.subTest(defect=defect):
+                cfg = deepcopy(self.cfg)
+                page = cfg["pages"][-1]["items"]
+                if defect == "duplicate":
+                    page.append(cfg["pages"][1]["items"][0])
+                elif defect == "missing":
+                    page.pop()
+                elif defect == "unknown":
+                    page[0] = "missing_option"
+                else:
+                    cfg["pages"][0]["items"][0] = "page:main"
+                with self.assertRaises(ValueError):
+                    build.validate_pages(cfg)
+
+    def test_wrong_default_is_rejected(self):
+        cfg = deepcopy(self.cfg)
+        build.index(cfg["options"])["dive_angle"]["default"] = 49.0
+        with self.assertRaises(ValueError):
+            build.validate(cfg, self.files)
+
+    def test_functions_and_overrides_are_used(self):
+        src = "\n".join(data.decode() for p, data in self.files.items() if p.endswith(".wgsl"))
+        src = re.sub(r"//.*", "", src)
+        for name in re.findall(r"\b(?:fn|override) (\w+)", src):
+            if name not in build.STAGES:
+                self.assertGreater(len(re.findall(rf"\b{name}\b", src)), 1, name)
+
+    def test_no_planar_pass(self):
+        cfg = deepcopy(self.cfg)
+        cfg["reflection"] = {}
+        with self.assertRaisesRegex(ValueError, "planar pass"):
+            build.validate(cfg, self.files)
+        files = self.files.copy()
+        files["material.wgsl"] += b"\nfn leak() -> vec2<u32> { return textureDimensions(reflection); }"
+        with self.assertRaisesRegex(ValueError, "planar pass"):
+            build.validate(self.cfg, files)
+
+    def test_ssr_and_shared_water_gate(self):
+        # Structural checks for rules spanning several independent shader stages.
+        air = self.files["air.wgsl"].decode()
+        self.assertIn("return sky_sheen &&", air)
+        self.assertIn("if sl_submerged()", self.files["sky.wgsl"].decode())
+        self.assertIn("if !sl_submerged()", self.files["fog.wgsl"].decode())
+        material = self.material
+        self.assertIn("if input.fluid == 1u && sky_sheen", material)
+        self.assertIn("let trace = screen_reflection && ready", material)
+        self.assertEqual(material.count("sl_coast("), 2)
+        self.assertIn("sl_underside(input, body)", material)
+
+    def test_packages_share_settings_and_rendering(self):
+        packs = build.build()
+        base = f"Shallows-{self.cfg['version']}"
+        self.assertEqual(set(packs), {base + ".hshader", base + "-zh-CN.hshader"})
+        self.assertEqual(self.cfg["id"], "shallows_031")
+        self.assertEqual(self.cfg["name"], f"Shallows {self.cfg['version']}")
+        self.assertEqual(self.cfg["license"], "MIT")
+        zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+        for filename, content in packs.items():
+            chinese = filename.endswith("-zh-CN.hshader")
+            expected = deepcopy(self.cfg)
+            if chinese:
+                expected["description"] = zh["description"]
+                for section in ("pages", "options"):
+                    for item in expected[section]:
+                        item.update(zh[section][item["id"]])
+            with self.subTest(filename=filename), ZipFile(BytesIO(content)) as z:
+                self.assertIsNone(z.testzip())
+                self.assertCountEqual(z.namelist(), [*self.files, build.MANIFEST, "README.md", "LICENSE"])
+                self.assertEqual(z.read("LICENSE"), (build.ROOT / "LICENSE").read_bytes())
+                for path, source in self.files.items():
+                    self.assertEqual(z.read(path), source)
+                actual = tomllib.loads(z.read(build.MANIFEST).decode())
+                self.assertEqual(actual, expected)
+                guide = z.read("README.md").decode()
+                self.assertIn(self.cfg["name"], guide)
+                self.assertIn("矿石发光" if chinese else "Glowing Ores", guide)
+                for section in ("options", "pages"):
+                    for item in actual[section]:
+                        for field in ("name", "description"):
+                            self.assertEqual(any("\u4e00" <= c <= "\u9fff" for c in item[field]), chinese)
+
+    def test_translation_constraints(self):
+        source = (build.PACK / build.MANIFEST).read_text(encoding="utf-8")
+        zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+        del zh["pages"]["main"]
+        with self.assertRaisesRegex(ValueError, "locale IDs"):
+            build.localize(source, zh)
+        zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+        zh["options"]["ore_glow"]["default"] = True
+        with self.assertRaisesRegex(ValueError, "invalid labels"):
+            build.localize(source, zh)
+
+    def test_shadow_choices(self):
+        opts = build.index(self.cfg["options"])
+        # Preserve the choice indices saved by older clients.
+        self.assertEqual(opts["map_size"]["values"][:5], ["256", "512", "768", "1024", "1536"])
+        self.assertEqual(opts["map_range"]["values"][:4], ["32", "48", "64", "96"])
+        self.assertEqual(opts["map_size"]["values"][-1], "4096")
+        self.assertEqual(opts["map_range"]["values"][-1], "256")
+        for key, value in (("map_size", "16384"), ("map_range", "513"), ("map_size", "512")):
+            cfg = deepcopy(self.cfg)
+            build.index(cfg["options"])[key]["values"].append(value)
+            with self.assertRaisesRegex(ValueError, "shadow choices"):
+                build.validate(cfg, self.files)
+
+    def test_one_visibility_lookup_per_receiver(self):
+        self.assertFalse(self.cfg["shadow"].get("solid_materials"))
+        for stage in ("entity", "material"):
+            cfg = self.cfg[stage]
+            body = b"\n".join(self.files[f] for f in self.cfg["shared"] + cfg["files"] + [cfg["file"]])
+            self.assertEqual(body.count(b"textureSampleCompareLevel("), 1)
+            self.assertIn(b"cast_shadows && frame.has_shadow == 1u", body)
+            self.assertIn(b"sun.beam", body)
+        self.assertIn(b"input.kind == 1u", self.files["entity.wgsl"])
+
+    def test_coast_filter(self):
+        m = self.material
+        self.assertEqual(m.count("sl_coast_color("), 2)
+        self.assertIn("if spread <= 0.0 { return center; }", m)
+        self.assertIn("sl_depth(px) - hit", m)
+        self.assertIn("footprint >= SL_BASE_END", m)
+        self.assertEqual(m.count("sl_coast_delta("), 5)
+
+    def test_shared_reflection_direction(self):
+        above = self.files["surface.wgsl"].decode().split("fn sl_surface(")[1]
+        self.assertEqual(above.count("reflect("), 1)
+        self.assertEqual(above.count("sl_environment("), 1)
+        self.assertIn("let ray = reflect(view, normal)", above)
+        self.assertIn("sl_coast(input.screen, size, clip, ray, footprint)", above)
+        self.assertIn("sl_environment(ray, occ)", above)
+        self.assertIn("clamp(-dot(normal, view), 0.0, 1.0)", above)
+        self.assertLess(above.index("sl_water_fresnel(cosine)"), above.index("if trace {"))
+        self.assertIn("mix(sky, nearby.rgb, nearby.a)", above)
+        self.assertIn("mix(base, reflected, fresnel)", above)
+        self.assertNotIn("far_water", above)
+        self.assertNotIn("far_ripple", self.material)
+        self.assertEqual(self.material.count("sl_residual("), 2)
+        self.assertIn("i < 6u", self.material)
+        self.assertIn("j < 3u", self.material)
+        self.assertIn("dist, waves.bend, filtered", above)
+        self.assertIn(").bend", self.files["underwater.wgsl"].decode())
+
+    def test_air_to_water_reflectance(self):
+        # Lock the scalar formula and verify its range and reference angles.
+        from math import sqrt
+        body = self.files["surface.wgsl"].decode().split("fn sl_water_fresnel(")[1].split("{")[1].split("}")[0]
+        eta = float(re.search(r"let eta = ([0-9.]+);", body).group(1))
+        self.assertIn("sqrt(1.0 - (1.0 - cos_i * cos_i) / (eta * eta))", body)
+        self.assertIn("(cos_i - eta * cos_t) / (cos_i + eta * cos_t)", body)
+        self.assertIn("(eta * cos_i - cos_t) / (eta * cos_i + cos_t)", body)
+        self.assertIn("return 0.5 * (rs * rs + rp * rp)", body)
+        values = []
+        for i in range(101):
+            ci = i / 100
+            ct = sqrt(1 - (1 - ci * ci) / (eta * eta))
+            rs = (ci - eta * ct) / (ci + eta * ct)
+            rp = (eta * ci - ct) / (eta * ci + ct)
+            values.append((rs**2 + rp**2) / 2)
+        self.assertAlmostEqual(values[0], 1.0)
+        self.assertAlmostEqual(values[50], 0.0596909, places=6)
+        self.assertAlmostEqual(values[100], (0.333 / 2.333)**2)
+        self.assertTrue(all(0 <= b <= a <= 1 for a, b in zip(values, values[1:])))
+
+    def test_separate_pixel_footprints(self):
+        water = self.files["water.wgsl"].decode()
+        self.assertIn("sl_wave_band(coarse, low, spec_width)", water)
+        self.assertIn("sl_wave_band(coarse, low, footprint)", water)
+        self.assertIn("if spec_width > SL_DETAIL_END", water)
+        self.assertIn("if footprint < SL_COARSE_END", water)
+        self.assertIn("dist, pixel, pixel).bend", self.material)
+        self.assertIn("select(footprint, pixel, bend), footprint", self.material)
+        self.assertIn("select(pixel, SL_REFLECTION_WIDTH * pixel, water_reflect > 0.0)", self.material)
+        self.assertEqual(water.count("textureSampleLevel("), 6)
+
+    def test_reflection_filter_widths(self):
+        constants = dict(re.findall(r"const (SL_\w+) = ([0-9.]+);", self.material))
+        for name, width in (("DETAIL_END", 2.55), ("COARSE_END", 8.4), ("SWELL_START", 7.6),
+                            ("BASE_END", 47.0), ("REFLECTION_WIDTH", 2.5)):
+            self.assertEqual(float(constants["SL_" + name]), width)
+
+    def test_edge_protection_is_symmetric(self):
+        # Exercise the compiled functions separately in check_reflection_gpu.py.
+        edge = self.material.split("fn sl_coast_edge(")[1].split("}")[0]
+        self.assertIn("min(x, 1.0 - x)", edge)
+        self.assertIn("abs(dx)", edge)
+        self.assertIn("select(dx, dx * (1.0 - protection), outward), protection", edge)
+        coast = self.material.split("fn sl_coast(")[1].split("fn sl_lit_water(")[0]
+        self.assertIn("sl_coast_edge(uv.x, raw.x)", coast)
+        self.assertIn("vec3<f32>(side.dx, raw.yz)", coast)
+        self.assertIn("max(side.confidence_floor, smoothstep(0.0001, 0.0065, edge.x))", coast)
+        self.assertIn("smoothstep(0.001, 0.020, edge.y) * horizontal", coast)
+
+    def test_reflected_ray_stays_above_water(self):
+        from math import sqrt
+
+        self.assertIn("let slope = sl_limit_reflection_slope(view, tilt);", self.material)
+        self.assertIn("let normal = normalize(vec3<f32>(slope.x, 1.0, slope.y));", self.material)
+        self.assertIn("let knee = 0.70 * sin_depression;", self.material)
+        self.assertIn("let headroom = 0.20 * sin_depression;", self.material)
+        self.assertNotIn("0.00084, direction.y", self.material)
+        # Rotate around the vertical so the incident direction is (v, -h, 0).
+        for h in (1e-6, 1e-4, .002, .01, .04, .12, .35, .7, 1.0):
+            v = sqrt(1.0 - h * h)
+            for x in (-1., -.3, -.02, 0., .2*h, .35*h, .45*h, .5*h, .02, .3, 1.):
+                for z in (0., .01, .2, .7, 1.):
+                    q = x*x + z*z
+                    loss = 2.0*v*x + h*q
+                    knee, room = .70*h, .20*h
+                    gain = 1.0
+                    if loss > knee:
+                        excess = loss - knee
+                        gain = (knee + room*excess/(room + excess)) / loss
+                    ry = -h - 2.0*(v*x*gain - h)/(1.0 + q*gain*gain)
+                    self.assertGreater(ry, 0.0)
+                    self.assertTrue(0.0 < gain <= 1.0)
+                    if loss <= knee:
+                        self.assertAlmostEqual(ry, (h - loss)/(1.0 + q))
+
+    def test_coast_weights(self):
+        # Four neighbouring rows contribute deltas. The centre receives
+        # everything left over, including any rejected samples at a depth edge.
+        m = self.material
+        kernel = m.split("fn sl_coast_color(")[1].split("fn sl_residual(")[0]
+        terms = re.findall(r"\(([0-9.]+)(.*?)\) \* sl_coast_delta\((\w+), center, hit\)", kernel)
+        self.assertEqual([t[2] for t in terms], ["up", "down", "upper", "lower"])
+        self.assertEqual([t[1] for t in terms], [" - 0.22 * frac", " + 0.22 * frac",
+                                               " * (1.0 - frac)", " * frac"])
+        a, b, c, d = [float(t[0]) for t in terms]
+
+        def weights(f):
+            up, down = a - .22 * f, b + .22 * f
+            far_up, far_down = c * (1 - f), d * f
+            return [far_up, up, 1 - up - down - far_up - far_down, down, far_down]
+
+        for step in range(33):
+            taps = weights(step / 32)
+            self.assertGreaterEqual(min(taps), 0)
+            self.assertAlmostEqual(taps[2], .36)
+            self.assertAlmostEqual(sum(taps), 1)
+        # Crossing a row boundary must preserve the filter in image space.
+        for left, right in zip(weights(1) + [0], [0] + weights(0)):
+            self.assertAlmostEqual(left, right)
+
+    def test_indoor_receivers(self):
+        sun = self.files["sun.wgsl"].decode()
+        self.assertIn("receiver && frame.sun_direction.y > 0.0 && frame.eye_in == 0u", sun)
+        self.assertIn("let beam = sun * fade * access", sun)
+        for stage in ("entity", "material"):
+            self.assertIn("sun.wgsl", self.cfg[stage]["files"])
+            code = self.files[self.cfg[stage]["file"]].decode()
+            self.assertEqual(code.count("sl_sunlit("), 1)
+            self.assertIn("!input.translucent", code)
+
+    def test_reproducible(self):
+        self.assertEqual(build.build(), build.build())
+
+
+if __name__ == "__main__":
+    unittest.main()

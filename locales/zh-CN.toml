@@ -1,0 +1,109 @@
+description = "保留原版光照的天空、阴影和水体。水面按波浪朝向反射天空与岸景，水下可透过波浪看向岸边。"
+
+[pages.main]
+name = "常规"
+description = "水体总开关和双向折射在「水体与折射」。水上、水下的倒影可分别调节。"
+
+[pages.sky]
+name = "天空与天气"
+description = "云层随天气变化，同时影响水上看到的天空倒影。"
+
+[pages.lighting]
+name = "光照与阴影"
+description = "实时投影控制窗格日照。背阴明暗和矿石发光可独立调节。"
+
+[pages.surface]
+name = "水体与折射"
+description = "自然水面是水体总开关。折射影响水面两侧，吸光控制从水上看水底的深浅。"
+
+[pages.reflection]
+name = "水上倒影"
+description = "只影响水上视角。潜水看到的倒影请在「水下视野」中调整。"
+
+[pages.waves]
+name = "波浪与过滤"
+description = "水面两侧共用波纹。开阔水面移动时有闪烁，可增大过滤强度。"
+
+[pages.dive]
+name = "水下视野"
+description = "调节水下能见度、仰视范围和河床倒影。岸景形变幅度在「水体与折射」里调节。"
+
+[options.cloud_amount]
+name = "云量"
+description = "控制晴天云的覆盖范围。雨天云量增加。设为 0 可在所有天气下关闭云和云的倒影。"
+
+[options.cloud_thickness]
+name = "云层厚度"
+description = "控制云的透光和明暗，数值越大，天空和水面倒影里的云越厚。"
+
+[options.cloud_speed]
+name = "云速"
+description = "控制云层移动和形变。设为 0 固定云形，天气和光照仍会变化。"
+
+[options.sun_shading]
+name = "背阴明暗"
+description = "根据方块朝向、天空光和方块光压暗背阴面。关闭实时投影后仍可使用。"
+
+[options.cast_shadows]
+name = "实时投影"
+description = "让地形、树木和窗格投下阴影，同时控制室内直射光。关闭可省去阴影图绘制。"
+
+[options.map_size]
+name = "阴影分辨率"
+description = "需开启实时投影。相同距离下，分辨率越高，栏杆等细部越清楚，显存开销越大。"
+
+[options.map_range]
+name = "阴影距离（格）"
+description = "需开启实时投影。距离越远，覆盖范围越大，相同分辨率下的近处细节越少。"
+
+[options.sky_sheen]
+name = "自然水面"
+description = "控制水波、吸光、折射、倒影和水下雾。关闭后使用原版水材质与水雾，保留所选光照效果。"
+
+[options.screen_reflection]
+name = "岸景倒影（SSR）"
+description = "需开启自然水面且水面反光大于 0。只追踪画面内可见的景物，关闭后保留远水起伏、天空倒影和高光。"
+
+[options.water_reflect]
+name = "水面反光"
+description = "1.00 按空气与水的菲涅耳反射率混合天空、岸景和日月倒影。设为 0 跳过反射，保留吸光与折射。"
+
+[options.water_bend]
+name = "双向折射"
+description = "水上看河床随波纹扭动，水下斜看岸景有压缩感。设为 0 关闭两侧的取样偏移，保留吸光和倒影。"
+
+[options.water_opacity]
+name = "水体吸光"
+description = "从水上看，数值越大，越难看清深处，水体侧面也越不透明。潜水后的能见度由水下距离雾控制。"
+
+[options.wave_scale]
+name = "波纹强度"
+description = "控制水面两侧的波动幅度。设为 0 消除波纹，水下斜看时仍可有整体折射形变。"
+
+[options.wave_size]
+name = "波纹大小"
+description = "控制波峰间距。数值越大，波纹越疏。"
+
+[options.wave_speed]
+name = "起伏速度"
+description = "设为 0 固定波形。转动视角或光照变化时，倒影仍会改变。"
+
+[options.wave_filter]
+name = "水波抗闪烁"
+description = "按像素覆盖范围过滤细波，并柔化远处岸景倒影。数值越大，过滤越早。设为 0 可能出现远水闪烁。"
+
+[options.dive_haze]
+name = "水下距离雾"
+description = "地形与生物共用。数值越低，水越清澈。设为 0 仍保留轻微水色和远端淡出。"
+
+[options.dive_reflection]
+name = "水下反射"
+description = "控制河床倒影和视窗外的反射。设为 0 跳过倒影估算。中间档可能同时计算透射和反射。"
+
+[options.dive_angle]
+name = "视窗半角（度）"
+description = "从正上方向外量。越大越容易看到岸景，默认 62°。会影响折射形变及倒影开始的位置。"
+
+[options.ore_glow]
+name = "矿石发光"
+description = "提亮暗处可见的矿纹，包括深层矿石、下界矿石和远古残骸。不会照亮邻近方块。"
