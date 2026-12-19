@@ -1,87 +1,145 @@
-"""Analytic checks of the underwater projection and shore mask, in block units."""
-from math import cos, radians, hypot, sqrt, isfinite
+"""Analytic checks for the underwater window, in block and screen units."""
+from math import atan2, cos, hypot, isfinite, radians, sin, sqrt
 from pathlib import Path
 import unittest
 
 code = (Path(__file__).resolve().parents[1] / "pack" / "underwater.wgsl").read_text(encoding="utf-8")
-window = code.split("fn sl_window_shape(")[1].split("fn sl_underside(")[0]
+projection = code.split("fn sl_window_uv(")[1].split("fn sl_exit_fog(")[0]
+exit_color = code.split("fn sl_exit_color(")[1].split("fn sl_inner_face(")[0]
 
 
 def smooth(a, b, x):
-    assert b > a
     v = min(1.0, max(0.0, (x - a) / (b - a)))
     return v * v * (3 - 2 * v)
 
 
-def reach(up, camera_up):
-    raised = smooth(0.57, 0.96, abs(camera_up))
-    return 1 - smooth(0.49, 0.72, up + 0.26 * raised)
-
-
-def fold(h, amount):
-    return 1 - smooth(0.0, 0.08 * amount, h) if amount > 0 else 0.0
+def bent(theta, half_angle=62, strength=1, distance=1):
+    """World-space outgoing angle for a flat face, before the screen limit."""
+    mu = cos(radians(theta))
+    limit = cos(radians(half_angle))
+    center = 1 / sqrt(1 - limit * limit)
+    magnify = 1.6 + (center - 1.6) * smooth(limit, 1, mu)
+    spread = (magnify - 1) * .15 * strength / (1 + distance * .078)
+    pull = mu * spread / (1 + spread)
+    return atan2(sin(radians(theta)), mu - pull)
 
 
 class Underwater(unittest.TestCase):
-    def test_shader_parameters(self):
-        for value in ["smoothstep(0.57, 0.96, abs(frame.view_inverse[2].y))",
-                      "smoothstep(0.49, 0.72, dir.y + 0.26 * raised)",
-                      "smoothstep(0.0, 0.08 * reach, height)",
-                      "shape.reach / (1.0 + dist * 0.078)"]:
-            self.assertIn(value, window)
-
-    def test_overhead_opening(self):
-        # The farthest corner has the smallest up component in each well.
-        for x, z, depth, tilt in [(0.5, 0.5, 1.02, 0), (0.5, 0.5, 0.5, 14),
-                                  (0.66, 0.66, 0.8, 12), (0.5, 0.5, 1.85, 11)]:
-            far = hypot(max(x, 1-x), max(z, 1-z))
-            self.assertEqual(reach(depth / hypot(depth, far), cos(radians(tilt))), 0)
-        self.assertEqual(reach(0.48, 0.25), 1.0)
+    def test_direction_only(self):
+        self.assertIn("dot(dir, outward)", projection)
+        self.assertNotIn("frame.view_inverse", projection)
+        self.assertIn("mix(1.60, center, smoothstep(limit, 1.0, mu))", projection)
+        self.assertIn("(magnify - 1.0) * 0.15 * water_bend / (1.0 + dist * 0.078)", projection)
+        self.assertIn("mu * spread / (1.0 + spread)", projection)
+        self.assertIn("dir - outward * pull - tilt", projection)
+        self.assertIn("mix(through, reflected, weight)", code)
+        self.assertNotIn("dive_reflection", exit_color)
 
     def test_continuous_displacement(self):
-        for pitch in range(0, 91, 3):
-            factors = [reach(i / 1000, cos(radians(pitch))) for i in range(1001)]
-            for a, b in zip(factors, factors[1:]):
-                self.assertTrue(0 <= b <= a <= 1.0)
-                self.assertLessEqual(a - b, 0.001 * 1.5 / (0.72 - 0.49) + 1e-9)
+        # No unwarped central cone, hard angular cutoff, reversal or singularity.
+        for aperture in (45, 62, 72):
+            for strength in (0, .05, 1, 2):
+                previous = bent(0, aperture, strength)
+                self.assertEqual(previous, 0.)
+                for i in range(1, 900):
+                    theta = i / 10
+                    angle = bent(theta, aperture, strength)
+                    self.assertGreater(angle, previous)
+                    self.assertLess(angle - previous, radians(.3))
+                    if strength == 0:
+                        self.assertAlmostEqual(angle, radians(theta))
+                    else:
+                        self.assertGreater(angle, radians(theta))
+                    previous = angle
 
-    def test_bank(self):
-        # The lip extends 1/9 block above a still pool. It must not become
-        # a reflected pixel just because it is close to the surface.
-        for amount in (0.0, 1e-9, 0.02, 0.42, 0.99, 1.0):
-            self.assertEqual(fold(1/9, amount), 0.0)
-            self.assertEqual(fold(-1.0, amount), float(amount > 0))
-            self.assertEqual(fold(0.0, amount), float(amount > 0))
-            self.assertAlmostEqual(fold(0.04 * amount, amount), 0.5 if amount else 0.0)
+    def test_ripple_limit(self):
+        self.assertIn("slope * (0.33 * water_bend)", projection)
+        self.assertIn("0.012 * 0.012", projection)
+        for s in (0, .001, .03, .1, 1, 10):
+            v = s * .33
+            tilt = v / sqrt(1 + v * v / .012**2)
+            self.assertTrue(0 <= tilt < .012)
+            self.assertEqual(tilt > 0, s > 0)
 
     def test_maximum_screen_travel(self):
-        # r / (1 + c*r*r) peaks at r = 1/sqrt(c).
-        for c in (1.85, 0.28, 0.28 + 1.80):
-            for r in (0, 1e-8, 0.1, 1, 1/sqrt(c), 5, 1e6):
-                distance = r / (1 + c * r * r)
-                self.assertTrue(isfinite(distance) and 0 <= distance < 1.0)
-                self.assertLessEqual(distance, 0.5 / sqrt(c) + 1e-9)
+        self.assertIn("0.45 * room", projection)
+        for room in (1/8192, .01, .25, .5, 1):
+            previous = -1.
+            for delta in (0, 1e-8, .1, 1, 5, 1e4):
+                travel = delta / hypot(1., delta / (.45 * room))
+                self.assertTrue(isfinite(travel))
+                self.assertGreater(travel, previous)
+                self.assertLessEqual(travel, .45 * room + 1e-12)
+                previous = travel
 
-    def test_waterline_contributions(self):
-        # Check all reflection settings, including the limiting behaviour
-        # near full reflection where the earlier double mix jumped.
-        self.assertIn("((1.0 - folded) * (1.0 - weight))", window)
-        self.assertIn("(folded * (1.0 - dive_reflection))", window)
-        self.assertIn("mix(weight, dive_reflection, folded)", window)
-        for strength in [n / 10 for n in range(11)] + [1 - 1e-8]:
-            for f in (0, 0.09, 0.5, 0.95, 1):
-                for angle_weight in (0.0204, 0.1, 0.58, 1):
-                    w = angle_weight * strength
-                    bent = (1 - f) * (1 - w)
-                    original = f * (1 - strength)
-                    reflected = (1 - f) * w + f * strength
-                    self.assertAlmostEqual(bent + original + reflected, 1.)
-                    self.assertGreaterEqual(min(bent, original, reflected), 0.)
-                    self.assertLessEqual(original, 1 - strength)
-                    if strength in (0, 1) or f in (0, 1):
-                        # For full reflection the old code skipped the original tap.
-                        prev = 0 if strength == 1 else f * (1 - reflected)
-                        self.assertAlmostEqual(original, prev)
-                    else:
-                        excess = f * (1 - reflected) - original
-                        self.assertAlmostEqual(excess, strength * (1 - angle_weight) * f * (1 - f))
+    def test_perspective_at_contact(self):
+        # Project a cross-section into a camera pitched above the horizon.
+        # The screen position of the waterline should match the estimate
+        # from the destination depth, even for a finite reversed-Z far plane.
+        self.assertIn("let gap = dot(hit - p, n);", exit_color)
+        self.assertIn("let k = hit - n * dot(hit, n);", exit_color)
+        self.assertIn("1.0 - (clip.z - z * clip.w) * abs(frame.projection_inverse[2].w)", exit_color)
+        self.assertIn("let reach = dot(p, n) * dot(hit - p, k);", exit_color)
+        self.assertIn("let margin = gap * q * dot(k, k);", exit_color)
+        self.assertIn("1.0 + margin / max(reach - margin, 1e-9)", exit_color)
+        for near, far in ((.05, float("inf")), (.1, 128.)):
+            a = near / (1 - near / far)
+            b = -a / far
+            for pitch in (15, 45, 80, 90):
+                c, s = cos(radians(pitch)), sin(radians(pitch))
+
+                def project(x, y):
+                    w = c * x + s * y
+                    return (s * x - c * y) / w, w
+
+                for radius, height in ((.5, .5), (1.25, 1.), (4., 2.)):
+                    edge, _ = project(radius, height)
+                    for fraction in (.05, .5, .9, 1.):
+                        p = radius * fraction
+                        uv, w = project(p, height)
+                        for gap in (-.9 * height, -.1 * height, -.001, 0., .001, 1/9, .9 * height):
+                            target, depth = project(radius, height + gap)
+                            z = a / depth + b
+                            q = 1 - (a + b * w - z * w) / a
+                            self.assertAlmostEqual(q, w / depth)
+                            reach = height * (radius - p) * radius
+                            margin = gap * q * radius**2
+                            t = 1 + margin / max(reach - margin, 1e-9)
+                            self.assertTrue(isfinite(t))
+                            if gap < 0:
+                                self.assertTrue(0 <= t < 1)
+                            elif gap == 0:
+                                self.assertEqual(t, 1.)
+                            else:
+                                self.assertGreater(t, 1.)
+                            if reach - margin > 1e-9 or gap == 0:
+                                self.assertAlmostEqual(uv + t * (target - uv), edge)
+                            else:
+                                # A parallel or receding ray has no forward
+                                # intersection. Keep the destination.
+                                self.assertLessEqual(target, uv + 1e-12)
+                                self.assertEqual(smooth(0, 2, t), 1.)
+
+    def test_single_wall_no_fold(self):
+        # Vary distance from a fixed wall in units of full displacement.
+        # The chosen pixel may approach the wall but never pass it or
+        # double back as the centre pixel moves away from the wall.
+        self.assertIn("let u = clamp(s * 0.5, 0.0, 1.0);", exit_color)
+        self.assertIn("let scale = u * u * (3.0 - 2.0 * u);", exit_color)
+        self.assertIn("mix(input.screen, sl_center(px, size), scale)", exit_color)
+        self.assertEqual(smooth(0, 2, 1.), .5)
+        old = 0.
+        for i in range(3001):
+            distance = i / 1000
+            travel = smooth(0, 2, distance)
+            left = distance - travel
+            self.assertGreaterEqual(left, 0)
+            if i:
+                # The maximum slope of smoothstep over [0, 2] is 3/4.
+                # This also bounds the step across the signed gap at 1.
+                self.assertGreaterEqual(left - old, .00025 - 1e-12)
+                self.assertLessEqual(left - old, .001 + 1e-12)
+            self.assertLessEqual(travel, 1.)
+            if distance >= 2:
+                self.assertEqual(travel, 1.)
+            old = left

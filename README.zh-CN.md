@@ -1,54 +1,66 @@
 # Shallows
 
-[下载最新版本](https://github.com/HellOwhatAs/Shallows/releases/latest) · [English](README.md)
+[下载 v0.3.41](https://github.com/HellOwhatAs/Shallows/releases/tag/v0.3.41) · [设置手册](docs/SETTINGS.zh-CN.md) · [更新说明](releases/v0.3.41.md#简体中文) · [English](README.md)
 
-Shallows 是一款 Horizon 原生光影包。它保留了原版的方块贴图、群系颜色和基础光照，加入随天气变化的云层、实时阴影，以及从水上和水下都能看到的波纹与倒影。
+Shallows 是一款轻量的 [Horizon](https://playhorizon.dev/) 原生光影，保留了原版方块贴图和生物群系的颜色。站在浅滩上，低头能透过波纹看清河床，抬眼便能看见对岸的树和云映在水里。
 
-**v0.3.31** 的渲染效果已在 Horizon `11cd443` 上实测，使用 Shader API `0.2`。
-
-[设置手册](docs/SETTINGS.zh-CN.md) · [English settings guide](docs/SETTINGS.md)
+![丛林倒映在水湾里，近岸浅水下的砂砾和海草清晰可见](docs/screenshots/shallows.webp)
 
 ## 安装
 
-1. 在[发布页](https://github.com/HellOwhatAs/Shallows/releases/latest)的 Assets 中**任选一个**光影包。文件名以 `-zh-CN.hshader` 结尾的是简体中文版，另一个是英文版。
-2. 将文件直接放入客户端的 `shaderpacks` 文件夹，无需解压。Windows 默认路径为 `%APPDATA%\horizon\shaderpacks`。
-3. 在 Horizon 的视频设置中选择 **Shallows**。
+已在 Horizon `11cd443`、Shader API `0.2` 上实测。只需在客户端安装，服务端无需改动。
 
-Horizon `11cd443` 从光影包读取菜单文字。切换语言时，请关闭游戏后替换文件。两个语言包共用设置，目录里只保留一个即可。无需改动服务端。
+1. 根据光影设置界面的语言，**任选一个**安装包下载。[简体中文](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.41/Shallows-0.3.41-zh-CN.hshader) · [English](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.41/Shallows-0.3.41.hshader)
+2. 关闭 Horizon，把 `.hshader` 文件直接放进客户端的 `shaderpacks` 文件夹，无需解压。Windows 默认路径为 `%APPDATA%\horizon\shaderpacks`。
+3. 启动 Horizon，在视频设置中选择 **Shallows 0.3.41**。
 
-## 画面变化
+从 v0.3.31 升级或切换语言时，替换原有的 Shallows 文件即可。两个语言包共用已保存的设置，菜单语言由安装的文件决定。
 
-- **天空与天气**　云层会随风移动、变形，下雨时变厚，雷暴时云底变暗。夜晚能看到星空与月相变化。
-- **光照与阴影**　太阳沿倾斜的轨迹运行，阴影和水面高光随之移动。清晨，阳光可以穿过窗户，在地板上投出栏杆的影子。
-- **水体**　低头看脚下，能透过波纹看到河床。把视线抬向对岸，天空与岸景的倒影会逐渐变得明显。潜入水中再抬头，能透过折射视窗看到岸上的景物。
-- **矿石发光**　开启后，暗处裸露的矿纹更容易辨认。默认关闭，不改变游戏内的光照等级。
+## 水上与水下
 
-## 调节建议与已知限制
+以下画面均为 Shallows 0.3.41 实机截图，点击图片可查看大图。
 
-阴影分辨率默认为 **1536 × 1536**，距离为 **64 格**。想降低开销，可以先试试 **512 × 512** 和 **32 格**。也可以单独关闭「岸景倒影（SSR）」，仍然保留水波和天空、云层、日月的倒影。
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/sunlit-beach.webp"><img src="docs/screenshots/sunlit-beach.webp" alt="林荫旁的沙滩上，枯灌木投下清晰的影子"></a><br><strong>沙滩日照</strong><br>阳光从枝叶间漏下来，沙地上能辨出草木的轮廓。</td>
+    <td width="50%"><a href="docs/screenshots/seagrass.webp"><img src="docs/screenshots/seagrass.webp" alt="浅水中的海草和沙质河床映在头顶的波纹里"></a><br><strong>浅滩海草</strong><br>潜到水面下，抬头能看见波纹揉碎了河床的倒影。</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/kelp-forest.webp"><img src="docs/screenshots/kelp-forest.webp" alt="海带在海底投下长影，远处的植株逐渐隐入蓝色的水中"></a><br><strong>海带林</strong><br>近处的海带保留了原本的绿色，远处的植株渐渐融入水色。</td>
+    <td width="50%"><a href="docs/screenshots/from-below.webp"><img src="docs/screenshots/from-below.webp" alt="从海带丛中仰望岸边的大树和天上的云"></a><br><strong>水下仰视</strong><br>透过水面看岸上的树和天空，越往视窗边缘，水下的倒影越明显。</td>
+  </tr>
+</table>
 
-屏幕空间反射可能遗漏画面外或被其他方块遮挡的物体。在水下看贴近水面的窄桥时，桥身可能出现重影。斜看井口时，井角偶尔会有接缝。云层采用单层投影，不会在地面投下云影。
+太阳沿倾斜的轨迹运行，树影斜着掠过方块。云层会随风飘动，雨天逐渐变厚，夜晚能看到月相变化。水面内外共用同一组波纹，透过瀑布侧面或悬空水层的底面也能看到折射。
 
-## 构建与测试
+## 常用调整
 
-在仓库根目录用 Python 3.11 或更高版本执行以下命令。构建与单元测试只依赖标准库，生成的光影包位于 `dist/`。
+| 想要的效果 | 建议设置 |
+| --- | --- |
+| 降低阴影开销 | 将**阴影分辨率**从 1536 降到 512，**阴影距离**从 64 格降到 32 格。 |
+| 减轻显卡负担，同时保留天空倒影 | 关闭**岸景倒影（SSR）**，保留水波、云层倒影和日光高光。 |
+| 保留阴影，让日照柔和些 | 保持**实时投影**开启，将**直射阳光**从 1.5 逐步调低，最低可设为 0。 |
+| 在水下看得更远 | 调低**水下距离雾**。如果还想改变景物的扭曲程度，可单独调整**双向折射**。 |
+| 让裸露的矿纹更显眼 | 开启**矿石发光**。默认关闭，开启后不会照亮周围方块。 |
+
+[设置手册](docs/SETTINGS.zh-CN.md)列出了全部 21 项设置、默认值和调节范围。
+
+### 已知限制
+
+- 只有从水上看水体顶面时才使用屏幕空间反射（SSR）。画面外或被遮挡的景物可能不会出现在倒影里。
+- 水下看低桥偶尔有重影，斜看狭窄井口时纹理可能拉伸。折射可能漏掉玻璃等透明物体。水帘厚度按约一格估算，多层水体重叠时可能显得过于清澈。
+- 超出阴影图范围后，根据天空光和表面朝向估算日照，远处山脊的投影可能缺失。天空光为零的表面不接收直射阳光，长隧道深处也会受此限制。
+- 云层采用单层投影，地面没有云影。
+
+## 从源码构建
+
+在仓库根目录使用 Python 3.11 或更高版本执行以下命令。构建和单元测试只需标准库，两个语言包都会生成在 `dist/` 中。
 
 ```sh
 python build.py
 python -m unittest discover -s tests -v
 ```
 
-英文设置文字在 `pack/horizon-shaders.toml`，中文翻译在 `locales/zh-CN.toml`。修改设置后，运行 `python build.py --update-docs` 同步生成两份手册。后续版本沿用同一个包 ID `shallows_031`，以保留已有设置。
+若 OpenGL 驱动不支持深度纹理的 `textureLoad`，可运行 `python build.py --opengl --out dist-gl`，再选择其中一个兼容包安装。GPU 测试、纹理校验和翻译流程见[贡献指南](.github/CONTRIBUTING.md)。
 
-如果设备有可用的 WebGPU 后端，还可以运行水面反射测试。测试会编译包内的 WGSL 反射函数，在模拟河岸场景中检查反射方向和屏幕边缘的表现。
-
-```sh
-python -m pip install wgpu==0.33.0
-python tests/check_reflection_gpu.py -v
-```
-
-仓库已包含程序生成的三张数据纹理。如需验证纹理像素，安装 `tools/requirements-textures.txt` 中的可选依赖，然后运行 `python tools/generate_textures.py --check pack`。
-
-## 许可证
-
-[MIT](LICENSE)
+[MIT 许可证](LICENSE)

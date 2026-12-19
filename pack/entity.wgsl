@@ -15,13 +15,11 @@ fn entity(input: EntityInput) -> Surface {
         light = pow(min(vec3<f32>(1.0), sum), power);
     }
     var rgb = base * light;
-    // Only block entities such as chests need the same incident window
-    // light as the floor. Leave living entities, particles and hands alone.
-    if cast_shadows && frame.has_shadow == 1u && frame.dimension == 0 && input.kind == 1u
-        && !input.full_light && !input.translucent && frame.sun_direction.y > 0.02
-        && frame.eye_in == 0u && frame.rain < 1.0 && input.light.y < 0.96 {
-        let sun = sl_sun(input.position, input.normal, input.light, true);
-        rgb = sl_sunlit(rgb, base, sun.beam);
+    // Horizon 11cd443 routes ordinary entities (0) and block entities (1)
+    // here. Leave emissive layers, blended effects and other kinds alone.
+    if frame.dimension == 0 && input.kind <= 1u && !input.full_light && !input.translucent {
+        let sun = sl_lighting(input.position, input.normal, input.light, 0.0, true);
+        rgb = sl_sunlit(rgb * (1.0 - sun.darkening), base, sun.direct);
     }
     let c = vec4<f32>(rgb, input.albedo.a * input.tint.a);
     // Hands are drawn in a separate projection after the world.

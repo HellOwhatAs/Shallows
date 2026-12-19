@@ -3,13 +3,29 @@
 override dive_reflection: f32 = 1.0;
 override dive_angle: f32 = 62.0;
 
-// Reconstruct the height above the camera from the original reversed depth.
+// Horizon's projection omits the current TAA offset. Add it in y-up NDC
+// when projecting into the snapshot. input.screen already includes it.
+fn sl_uv(h: vec4<f32>) -> vec2<f32> {
+    let ndc = h.xy / max(0.0001, h.w) + frame.jitter;
+    return ndc * vec2<f32>(0.5, -0.5) + 0.5;
+}
+
+// A depth load returns the texel's centre sample, even for a fractional probe.
+fn sl_center(px: vec2<i32>, size: vec2<f32>) -> vec2<f32> {
+    return (vec2<f32>(px) + 0.5) / size;
+}
+
+// Reconstruct a camera-relative point from the original reversed depth.
 // Position is camera-relative. Use homogeneous vectors so no translation is added.
-fn sl_height(uv: vec2<f32>, depth: f32) -> f32 {
-    let ndc = (uv - 0.5) * vec2<f32>(2.0, -2.0);
+fn sl_relative(uv: vec2<f32>, depth: f32) -> vec3<f32> {
+    let ndc = (uv - 0.5) * vec2<f32>(2.0, -2.0) - frame.jitter;
     let local = frame.projection_inverse * vec4<f32>(ndc, depth, 1.0);
     let relative = frame.view_inverse * vec4<f32>(local.xyz, 0.0);
-    return relative.y / max(0.000001, local.w);
+    return relative.xyz / max(0.000001, local.w);
+}
+
+fn sl_height(uv: vec2<f32>, depth: f32) -> f32 {
+    return sl_relative(uv, depth).y;
 }
 
 // Below the interface, estimate the visible bottom with a projected plane,
@@ -23,9 +39,10 @@ fn sl_bed_return(p: vec3<f32>, clip: vec4<f32>, r: vec3<f32>, size: vec2<f32>) -
     let uv0 = sl_uv(estimate);
     let margin = sl_room(uv0);
     if estimate.w < 0.07 || margin <= 0.0 { return fallback; }
-    let first = sl_depth(sl_pixel(uv0, size));
+    let px0 = sl_pixel(uv0, size);
+    let first = sl_depth(px0);
     if first <= 0.0 { return fallback; }
-    let floor_y = sl_height(uv0, first);
+    let floor_y = sl_height(sl_center(px0, size), first);
     if floor_y >= p.y { return fallback; }
     let t = min(56.0, (p.y - floor_y) / -r.y);
     let probe = clip + slope * t;
@@ -35,7 +52,7 @@ fn sl_bed_return(p: vec3<f32>, clip: vec4<f32>, r: vec3<f32>, size: vec2<f32>) -
     let px = sl_pixel(uv, size);
     let z = sl_depth(px);
     if z <= 0.0 { return fallback; }
-    let h = sl_height(uv, z);
+    let h = sl_height(sl_center(px, size), z);
     let error = abs(z - probe.z / probe.w) * abs(frame.projection_inverse[2].w) * probe.w;
     let certainty = smoothstep(0.0, 0.045, room) * smoothstep(0.02, 0.47, p.y - h)
                   * (1.0 - smoothstep(0.13, 0.80, error));
@@ -66,78 +83,121 @@ fn sl_return_light(p: vec3<f32>, clip: vec4<f32>, r: vec3<f32>, size: vec2<f32>,
     return mix(sl_fog_below(reflected, dist), local.rgb, local.a);
 }
 
-// Keep the camera pitch and ray direction separate. In a narrow well, easing
-// towards the original image overhead prevents dragging the walls into the sky.
-struct SlWindowShape {
-    raised: f32,  // camera looking up
-    reach: f32,   // fraction of the displacement retained for this ray
-    limit: f32,   // cosine of the apparent critical angle
-}
+// Shape the broad bend with 1/sin(halfAngle) near the window centre.
+// Ease it towards 1.6 at the rim instead of chasing an off-screen horizon.
+// Only the ray angle matters. Looking straight up still leaves local ripples.
+fn sl_window_uv(uv: vec2<f32>, dir: vec3<f32>, outward: vec3<f32>,
+                slope: vec3<f32>, limit: f32, dist: f32) -> vec2<f32> {
+    let mu = clamp(dot(dir, outward), 0.0, 1.0);
+    let center = inverseSqrt(1.0 - limit * limit);
+    let magnify = mix(1.60, center, smoothstep(limit, 1.0, mu));
+    // Keep broad angular distortion small without weakening local ripples.
+    let spread = (magnify - 1.0) * 0.15 * water_bend / (1.0 + dist * 0.078);
+    let pull = mu * spread / (1.0 + spread);
 
-fn sl_window_shape(dir: vec3<f32>) -> SlWindowShape {
-    let raised = smoothstep(0.57, 0.96, abs(frame.view_inverse[2].y));
-    let reach = 1.0 - smoothstep(0.49, 0.72, dir.y + 0.26 * raised);
-    return SlWindowShape(raised, reach, cos(radians(dive_angle)));
-}
-
-// Use one displacement for all layers. Scene depth never steers the lookup.
-fn sl_window_uv(uv: vec2<f32>, dir: vec3<f32>, n: vec3<f32>, cosine: f32,
-                k: f32, dist: f32, shape: SlWindowShape) -> vec2<f32> {
-    let limit = shape.limit;
-    let tilt = (cosine - dir.y) * water_bend;
-    let incidence = clamp(dir.y + tilt, 0.0, 1.0);
-    let elevation = max(0.0, incidence - limit) * (0.83 / (1.0 - limit));
-    let bend = min(1.0, water_bend) * smoothstep(-0.41, -0.005, k);
-    let normal = vec3<f32>(n.x * water_bend, n.y, n.z * water_bend);
-    let ray = dir - normal * ((incidence - elevation) * bend);
+    // Bound the wave term independently of the broad angular displacement.
+    let ripple = slope * (0.33 * water_bend);
+    let tilt = ripple * inverseSqrt(1.0 + dot(ripple, ripple) / (0.012 * 0.012));
+    let ray = dir - outward * pull - tilt;
     let proj = frame.projection * (frame.view * vec4<f32>(ray, 0.0));
     let delta = sl_uv(proj) - uv;
-    // Each axis travels at most 1/(2*sqrt(curve)) of the available space.
+    // Compress travel monotonically to at most 45% of the remaining screen.
     let room = select(uv, 1.0 - uv, delta > vec2<f32>(0.0));
-    let ratio = abs(delta) / max(room, vec2<f32>(0.00001));
-    let curve = vec2<f32>(1.85, 0.28 + shape.raised * 1.80);
-    let scale = 1.0 / (1.0 + curve * ratio * ratio);
-    let travel = delta * scale * select(0.0, 1.0, proj.w > 0.001);
-    let projection = travel * (shape.reach / (1.0 + dist * 0.078));
-    return uv + projection;
+    let ratio = delta / max(0.45 * room, vec2<f32>(0.00001));
+    return uv + delta * inverseSqrt(1.0 + ratio * ratio);
 }
 
-// Only sky lacks world fog. Within the clear zone even sky is unchanged.
-fn sl_straight(px: vec2<i32>, dist: f32) -> vec3<f32> {
-    let original = sl_scene(px);
-    if dist > SL_CLEAR_PATH && sl_depth(px) <= 0.0 { return sl_fog_below(original, dist); }
-    return original;
+// The actual exit is known only on water fragments. Recover the scene
+// from the original pixel's fog model and fog it up to this interface.
+// This assumes one exit: the snapshot cannot describe another water layer.
+fn sl_exit_fog(c: vec3<f32>, source: vec3<f32>, path: f32) -> vec3<f32> {
+    let before = sl_water_fog(sl_water_path(source));
+    let signal = before.transmission * before.tint;
+    // Red attenuates first. Fade all channels together when the source
+    // carries too little information to recover or approaches the draw edge.
+    if signal.r <= 0.02 { return c; }
+    var trust = smoothstep(0.02, 0.30, signal.r);
+    if frame.fog_render.y > frame.fog_render.x {
+        let far = max(length(source.xz), abs(source.y));
+        trust *= 1.0 - smoothstep(frame.fog_render.x, frame.fog_render.y, far);
+    }
+    if trust <= 0.0 { return c; }
+    let light = sl_dive_light();
+    let scene = max(c - light * (1.0 - before.transmission), vec3<f32>(0.0)) / signal;
+    let after = sl_water_fog(path);
+    let corrected = mix(light, scene * after.tint, after.transmission);
+    return mix(c, corrected, trust);
 }
 
-struct SlWindow {
-    through: vec3<f32>, // weighted contribution, ready to add
-    weight: f32,  // final reflected fraction
+// Sky has no baked water fog and needs only the forward calculation.
+fn sl_straight(px: vec2<i32>, z: f32, size: vec2<f32>, dist: f32) -> vec3<f32> {
+    let c = sl_scene(px);
+    if z <= 0.0 { return sl_fog_below(c, dist); }
+    return sl_exit_fog(c, sl_relative(sl_center(px, size), z), dist);
 }
 
-// A displaced sample below the surface would repeat the bank upright.
-// Allocate its share to the reflected bed and, for reduced reflection,
-// the unshifted pixel. Keep this decision out of the projection itself.
-fn sl_window(input: MaterialInput, dest: vec2<f32>, size: vec2<f32>,
-             dist: f32, reach: f32, weight: f32) -> SlWindow {
+// Estimate the bank contact from the intended texel alone. Assume the
+// bank is a wall perpendicular to the exit plane and facing the camera.
+fn sl_exit_color(input: MaterialInput, dest: vec2<f32>, size: vec2<f32>,
+                 clip: vec4<f32>, dist: f32) -> vec3<f32> {
+    let center = sl_pixel(input.screen, size);
     let px = sl_pixel(dest, size);
     let z = sl_depth(px);
-    if z <= 0.0 {
-        return SlWindow(sl_fog_below(sl_scene(px), dist) * (1.0 - weight), weight);
+    if all(px == center) || z <= 0.0 {
+        return sl_straight(px, z, size, dist);
     }
-    let center = (vec2<f32>(px) + 0.5) / size;
-    let height = sl_height(center, z) - input.position.y;
-    let folded = 1.0 - smoothstep(0.0, 0.08 * reach, height);
-    // The visible part uses the warped image. In the folded part, any
-    // fraction left after reflection belongs to the original pixel.
-    var through = vec3<f32>(0.0);
-    if folded < 1.0 {
-        through = sl_scene(px) * ((1.0 - folded) * (1.0 - weight));
+    let p = input.position;
+    let n = -input.normal;
+    let hit = sl_relative(sl_center(px, size), z);
+    let gap = dot(hit - p, n);
+    // k lies in the exit plane. q converts the view-space depth ratio
+    // to a screen-space intersection, including finite reversed Z.
+    let k = hit - n * dot(hit, n);
+    let q = max(0.0, 1.0 - (clip.z - z * clip.w) * abs(frame.projection_inverse[2].w));
+    let reach = dot(p, n) * dot(hit - p, k);
+    let margin = gap * q * dot(k, k);
+    // s is the estimated distance to the waterline in units of one
+    // requested shift. It can exceed one when the target is in air.
+    // Smoothly retain half the shift at contact and all of it at s >= 2.
+    let s = 1.0 + margin / max(reach - margin, 1e-9);
+    let u = clamp(s * 0.5, 0.0, 1.0);
+    let scale = u * u * (3.0 - 2.0 * u);
+    let corrected = sl_pixel(mix(input.screen, sl_center(px, size), scale), size);
+    if all(corrected == px) {
+        if gap >= 0.0 { return sl_exit_fog(sl_scene(px), hit, dist); }
+        return sl_straight(center, sl_depth(center), size, dist);
     }
-    if folded > 0.0 && dive_reflection < 1.0 {
-        let original = sl_straight(sl_pixel(input.screen, size), dist);
-        through += original * (folded * (1.0 - dive_reflection));
+    // A second wall can invalidate the estimate at a corner. Validate
+    // the final texel before using its color and correcting its fog.
+    let depth = sl_depth(corrected);
+    if depth <= 0.0 || all(corrected == center) {
+        return sl_straight(corrected, depth, size, dist);
     }
-    return SlWindow(through, mix(weight, dive_reflection, folded));
+    let source = sl_relative(sl_center(corrected, size), depth);
+    if dot(source - p, n) < 0.0 {
+        return sl_straight(center, sl_depth(center), size, dist);
+    }
+    return sl_exit_fog(sl_scene(corrected), source, dist);
+}
+
+// Resolved sides and bottoms use the same water path as the top. Retain
+// the old translucent sheet only when no usable snapshot exists.
+fn sl_inner_face(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
+    let p = input.position;
+    let dims = textureDimensions(opaque_depth);
+    let clip = frame.projection * (frame.view * vec4<f32>(p, 1.0));
+    if !sl_opaque_ready(input.translucent, dims) || clip.w <= 0.05 {
+        return sl_scene_fog(vec4<f32>(body, 0.28), p).color;
+    }
+    let dist = max(0.001, length(p));
+    var dest = input.screen;
+    if water_bend > 0.0 {
+        let outward = -input.normal;
+        let face = sl_face_waves(p, outward, dist);
+        let limit = cos(radians(62.0));
+        dest = sl_window_uv(input.screen, p / dist, outward, face.bend, limit, dist);
+    }
+    return vec4<f32>(sl_exit_color(input, dest, vec2<f32>(dims), clip, dist), 1.0);
 }
 
 fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
@@ -148,10 +208,10 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     let size = vec2<f32>(dims);
     let clip = frame.projection * (frame.view * vec4<f32>(p, 1.0));
     let ready = sl_opaque_ready(input.translucent, dims) && clip.w > 0.05;
-    let shape = sl_window_shape(dir);
-    let warp = water_bend > 0.0 && shape.reach > 0.0;
+    let warp = water_bend > 0.0;
     if ready && !warp && dive_reflection == 0.0 {
-        return vec4<f32>(sl_straight(sl_pixel(input.screen, size), dist), 1.0);
+        let px = sl_pixel(input.screen, size);
+        return vec4<f32>(sl_straight(px, sl_depth(px), size, dist), 1.0);
     }
 
     let pixel = sl_footprint(dist, max(0.01, p.y));
@@ -161,22 +221,21 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     let cosine = clamp(dot(n, dir), 0.0, 1.0);
     // An adjustable apparent critical angle. Use the same value for
     // the transition and for the transmitted ray, never for the reflected ray.
-    let limit = shape.limit;
+    let limit = cos(radians(dive_angle));
     let k = (cosine * cosine - limit * limit) / (1.0 - limit * limit);
     let tir = 1.0 - smoothstep(-0.028, 0.047, k);
     let edge = 1.0 - sqrt(clamp(k, 0.0, 1.0));
     let fresnel = 0.0204 + 0.9796 * edge * edge * edge * edge * edge;
     let weight = mix(fresnel, 1.0, tir) * dive_reflection;
 
-    var window = SlWindow(vec3<f32>(0.0), weight);
+    var through = vec3<f32>(0.0);
     if ready && weight < 0.9999 {
+        var dest = input.screen;
         if warp {
-            let dest = sl_window_uv(input.screen, dir, n, cosine, k, dist, shape);
-            window = sl_window(input, dest, size, dist, shape.reach, weight);
-        } else {
-            window.through = sl_straight(sl_pixel(input.screen, size), dist) * (1.0 - weight);
+            dest = sl_window_uv(input.screen, dir, -input.normal, vec3<f32>(slope.x, 0.0, slope.y), limit, dist);
         }
-        if window.weight <= 0.0 { return vec4<f32>(window.through, 1.0); }
+        through = sl_exit_color(input, dest, size, clip, dist);
+        if weight <= 0.0 { return vec4<f32>(through, 1.0); }
     }
 
     let r = reflect(dir, n);
@@ -186,6 +245,6 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     if !ready {
         return vec4<f32>(sl_fog_below(dark, dist), mix(0.13, 1.0, weight));
     }
-    let reflected = sl_return_light(p, clip, r, size, dist, dark, open, window.weight);
-    return vec4<f32>(window.through + reflected * window.weight, 1.0);
+    let reflected = sl_return_light(p, clip, r, size, dist, dark, open, weight);
+    return vec4<f32>(mix(through, reflected, weight), 1.0);
 }

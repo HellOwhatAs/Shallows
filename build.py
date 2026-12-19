@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import tomllib
 from collections import Counter
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-import re
-import tomllib
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
-
 
 ROOT = Path(__file__).resolve().parent
 PACK = ROOT / "pack"
@@ -82,6 +81,19 @@ def validate(cfg: dict, files: dict[str, bytes]) -> None:
     require(bool(re.fullmatch(r"\d+\.\d+\.\d+", cfg["version"])), "invalid version")
     require(cfg["sky"].get("sun_path_rotation") == -15.0 and "scale" not in cfg["sky"],
             "expected a full-resolution sky with a -15 degree orbit")
+    require("reflection" not in cfg, "unexpected planar pass dependency")
+    # This builder only packages the three native raster stages. Never
+    # silently discard a newly declared pass, resource or include.
+    allowed = {"schema", "id", "name", "version", "api", "authors", "license",
+               "description", "shared", "materials", "textures", "frame",
+               "shadow", "pages", "options", *STAGES}
+    require(not (cfg.keys() - allowed), f"unsupported pack keys: {sorted(cfg.keys() - allowed)}")
+    for stage in STAGES:
+        keys = {"file", "files", "name"}
+        if stage == "sky":
+            keys.update(("sun_path_rotation", "clouds", "sun", "moon", "stars"))
+        unknown = cfg[stage].keys() - keys
+        require(not unknown, f"unsupported stage keys in {stage}: {sorted(unknown)}")
     validate_pages(cfg)
     options = index(cfg["options"])
     source = "\n".join(b.decode() for k, b in files.items() if k.endswith(".wgsl"))
@@ -121,7 +133,7 @@ def validate(cfg: dict, files: dict[str, bytes]) -> None:
     require(cfg["shadow"]["option"] == "cast_shadows", "wrong shadow pass switch")
     # Horizon also enables the planar pass if the material reads its texture
     # without a manifest entry. Keep both the declaration and the binding out.
-    require("reflection" not in cfg and not re.search(
+    require(not re.search(
         r"\b(?:reflection|reflection_sampler|has_reflection|water_plane|reflection_resolution)\b",
         re.sub(r"//.*", "", source)), "unexpected planar pass dependency")
     for t in cfg["textures"]:
@@ -207,10 +219,19 @@ def archive(files: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
-def build(update_docs: bool = False) -> dict[str, bytes]:
+def build(update_docs: bool = False, *, opengl: bool = False) -> dict[str, bytes]:
     text = (PACK / MANIFEST).read_text(encoding="utf-8")
     cfg = tomllib.loads(text)
     data = inputs(cfg)
+    if opengl:
+        # The GLSL backend rejects a depth textureLoad even in a disabled
+        # branch. Select at build time so normal builds keep one integer fetch.
+        # sl_pixel clamps indices and sl_opaque_ready checks frame.resolution.
+        # .75 lies inside the footprint whose top-left (.w) texel is px.
+        load = b"textureLoad(opaque_depth, px, 0)"
+        gather = b"textureGather(opaque_depth, sl_field_sampler, (vec2<f32>(px) + 0.75) / frame.resolution).w"
+        require(data["water.wgsl"].count(load) == 1, "expected a single scene depth accessor")
+        data["water.wgsl"] = data["water.wgsl"].replace(load, gather)
     validate(cfg, data)
     translations = tomllib.loads(ZH_CN.read_text(encoding="utf-8"))
     data["LICENSE"] = (ROOT / "LICENSE").read_bytes()
@@ -221,7 +242,8 @@ def build(update_docs: bool = False) -> dict[str, bytes]:
         if update_docs:
             path.write_text(guide, encoding="utf-8", newline="\n")
         require(path.read_text(encoding="utf-8") == guide, "run python build.py --update-docs")
-        filename = f"Shallows-{cfg['version']}{suffix}.hshader"
+        backend = "-OpenGL" if opengl else ""
+        filename = f"Shallows-{cfg['version']}{backend}{suffix}.hshader"
         packages[filename] = archive({**data, MANIFEST: source.encode(), "README.md": guide.encode()})
     return packages
 
@@ -231,8 +253,9 @@ def main() -> None:
     parser.add_argument("--update-docs", action="store_true", help="refresh both settings guides")
     parser.add_argument("--check", action="store_true", help="verify without writing archives")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--opengl", action="store_true", help="build an optional GLSL-compatible depth reader")
     args = parser.parse_args()
-    artifacts = build(args.update_docs)
+    artifacts = build(args.update_docs, opengl=args.opengl)
     if not args.check:
         args.out.mkdir(exist_ok=True, parents=True)
     for filename, content in artifacts.items():

@@ -10,7 +10,8 @@ fn sl_stars(d: vec3<f32>) -> f32 {
     return glow * glow * smoothstep(0.936, 1.0, seeds.z) * 0.71;
 }
 
-fn sl_lunar_disc(d: vec3<f32>, sky_color: vec3<f32>) -> vec3<f32> {
+// RGB is the lit or dark lunar surface. Alpha is geometric coverage, even at new moon.
+fn sl_lunar_disc(d: vec3<f32>, sky_color: vec3<f32>) -> vec4<f32> {
     let m = frame.moon_direction;
     let pole = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(m.z) > 0.98);
     let x_axis = normalize(cross(pole, m));
@@ -23,7 +24,7 @@ fn sl_lunar_disc(d: vec3<f32>, sky_color: vec3<f32>) -> vec3<f32> {
     let stone = vec3<f32>(0.76, 0.867, 1.0) * (0.69 + 0.39 * spots);
     let lit = smoothstep(-0.04, 0.14, facing);
     let edge = 1.0 - smoothstep(0.926, 1.03, r2);
-    return mix(sky_color, mix(sky_color * 0.76, stone, lit), edge * (1.0 - frame.rain));
+    return vec4<f32>(mix(sky_color * 0.76, stone, lit), edge);
 }
 
 fn sl_clouds(d: vec3<f32>, air: vec3<f32>, day: f32, dusk: f32, mu: f32) -> vec3<f32> {
@@ -37,10 +38,12 @@ fn sl_clouds(d: vec3<f32>, air: vec3<f32>, day: f32, dusk: f32, mu: f32) -> vec3
     if opacity <= 0.001 {
         return air;
     }
-    let sun = frame.light_direction;
-    // Approximate the projected height of the cap and the path to the sun.
+    // The dominant light flips from sun to moon at the horizon. Let the
+    // directional sample converge on the cap before changing sides.
+    let lamp = frame.light_direction;
+    let directional = smoothstep(0.0, 0.12, abs(frame.sun_direction.y));
     let up = -d.xz * (0.032 / (0.59 + d.y));
-    let light_step = sun.xz * (0.048 / (0.64 + max(0.0, sun.y)));
+    let light_step = lamp.xz * (0.048 * directional / (0.64 + max(0.0, lamp.y)));
     // R approximates overhead mass. G is coverage pooled over three radii.
     // B is independent, slowly varying vertical development within a cloud bank.
     let bank = textureSampleLevel(sl_extent, sl_extent_sampler, p + up, 0.0);
@@ -72,7 +75,7 @@ fn sl_clouds(d: vec3<f32>, air: vec3<f32>, day: f32, dusk: f32, mu: f32) -> vec3
     return mix(air, cloud, opacity);
 }
 
-// Same radiance for the sky pass and directions hidden in the opaque buffer.
+// Full sky pass. Water reflections use a cheaper approximation in sl_environment.
 fn sl_dome(d: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
     let day = sl_day();
     let dusk = sl_sunset();
@@ -95,12 +98,15 @@ fn sl_dome(d: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
         }
         if frame.sun_direction.y < 0.05 {
             let night = (1.0 - smoothstep(-0.134, 0.050, frame.sun_direction.y)) * visible;
-            col += vec3<f32>(0.79, 0.874, 1.0) * (sl_stars(d) * night * smoothstep(0.015, 0.25, d.y));
             let phase_light = sl_moon_light();
             col += vec3<f32>(0.061, 0.091, 0.16) * (night * phase_light / (1.0 + 98.0 * max(0.0, 1.0 - moon_dot)));
+            var open_sky = 1.0;
             if moon_dot > 0.9984 {
-                col = mix(col, sl_lunar_disc(d, col), night);
+                let disc = sl_lunar_disc(d, col);
+                col = mix(col, disc.rgb, disc.a * clear_air * night);
+                open_sky = 1.0 - disc.a;
             }
+            col += vec3<f32>(0.79, 0.874, 1.0) * (sl_stars(d) * night * open_sky * smoothstep(0.015, 0.25, d.y));
         }
     }
     col = sl_clouds(d, col, day, dusk, mu);

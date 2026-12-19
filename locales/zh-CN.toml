@@ -1,4 +1,4 @@
-description = "保留原版光照的天空、阴影和水体。水面按波浪朝向反射天空与岸景，水下可透过波浪看向岸边。"
+description = "为 Horizon 提供自然水面、随天气变化的天空与实时阴影。"
 
 [pages.main]
 name = "常规"
@@ -10,7 +10,7 @@ description = "云层随天气变化，同时影响水上看到的天空倒影�
 
 [pages.lighting]
 name = "光照与阴影"
-description = "实时投影控制窗格日照。背阴明暗和矿石发光可独立调节。"
+description = "开启实时投影后可调节直射阳光。背阴明暗和矿石发光可独立调节。"
 
 [pages.surface]
 name = "水体与折射"
@@ -42,11 +42,11 @@ description = "控制云层移动和形变。设为 0 固定云形，天气和�
 
 [options.sun_shading]
 name = "背阴明暗"
-description = "根据方块朝向、天空光和方块光压暗背阴面。关闭实时投影后仍可使用。"
+description = "根据朝向、天空光和方块光压暗地形和实体的背阴面。关闭实时投影后仍可使用。"
 
 [options.cast_shadows]
 name = "实时投影"
-description = "让地形、树木和窗格投下阴影，同时控制室内直射光。关闭可省去阴影图绘制。"
+description = "让地形、树木和窗格投下阴影，同时控制表面的直射阳光。关闭可省去阴影图绘制。"
 
 [options.map_size]
 name = "阴影分辨率"
@@ -70,11 +70,11 @@ description = "1.00 按空气与水的菲涅耳反射率混合天空、岸景和
 
 [options.water_bend]
 name = "双向折射"
-description = "水上看河床随波纹扭动，水下斜看岸景有压缩感。设为 0 关闭两侧的取样偏移，保留吸光和倒影。"
+description = "调节从水里和水外看向水面、侧壁及外露底面时的折射。设为 0 后仍保留吸光和反光。"
 
 [options.water_opacity]
 name = "水体吸光"
-description = "从水上看，数值越大，越难看清深处，水体侧面也越不透明。潜水后的能见度由水下距离雾控制。"
+description = "调节水中的吸光强度。外侧面和外底面按一格厚的水层估算，遇到近处实体表面会缩短。"
 
 [options.wave_scale]
 name = "波纹强度"
@@ -94,7 +94,7 @@ description = "按像素覆盖范围过滤细波，并柔化远处岸景倒影�
 
 [options.dive_haze]
 name = "水下距离雾"
-description = "地形与生物共用。数值越低，水越清澈。设为 0 仍保留轻微水色和远端淡出。"
+description = "调节视线在水中经过的这段距离产生的雾。数值越低水越清澈，设为 0 仍保留轻微水色和远端淡出。"
 
 [options.dive_reflection]
 name = "水下反射"
@@ -107,3 +107,7 @@ description = "从正上方向外量。越大越容易看到岸景，默认 62°
 [options.ore_glow]
 name = "矿石发光"
 description = "提亮暗处可见的矿纹，包括深层矿石、下界矿石和远古残骸。不会照亮邻近方块。"
+
+[options.direct_sun]
+name = "直射阳光"
+description = "需开启实时投影。天空光为零的表面不接收额外直射。设为 0 时仍保留阴影。"

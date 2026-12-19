@@ -78,6 +78,25 @@ fn sl_slopes(xz: vec2<f32>, dist: f32, footprint: f32, spec_width: f32) -> SlSlo
     return SlSlopes(optical * wave_scale, bend * wave_scale);
 }
 
+// World-anchored tangents on a water wall or bottom. Use the same outward
+// normal on both sides so crossing a sheet does not mirror the wave field.
+struct SlFaceWaves {
+    optical: vec3<f32>,
+    bend: vec3<f32>,
+}
+
+fn sl_face_waves(p: vec3<f32>, n: vec3<f32>, dist: f32) -> SlFaceWaves {
+    let axis = select(vec3<f32>(0., 1., 0.), vec3<f32>(0., 0., 1.), abs(n.y) > 0.5);
+    let u = normalize(cross(axis, n));
+    let v = cross(n, u);
+    let world = p + frame.camera_position;
+    let coord = vec2<f32>(dot(world, u), dot(world, v));
+    let pixel = sl_footprint(dist, abs(dot(p, n)));
+    let waves = sl_slopes(coord, dist, pixel, pixel);
+    return SlFaceWaves(normalize(n + u * waves.specular.x + v * waves.specular.y),
+                       u * waves.bend.x + v * waves.bend.y);
+}
+
 override water_bend: f32 = 1.00;
 
 // Only the transparent pass has a full-size opaque-scene snapshot.
@@ -96,10 +115,6 @@ fn sl_scene(px: vec2<i32>) -> vec3<f32> {
 
 fn sl_pixel(uv: vec2<f32>, size: vec2<f32>) -> vec2<i32> {
     return vec2<i32>(clamp(uv * size, vec2<f32>(0.0), size - 1.0));
-}
-
-fn sl_uv(h: vec4<f32>) -> vec2<f32> {
-    return (h.xy / max(0.0001, h.w)) * vec2<f32>(0.5, -0.5) + 0.5;
 }
 
 fn sl_room(uv: vec2<f32>) -> f32 {

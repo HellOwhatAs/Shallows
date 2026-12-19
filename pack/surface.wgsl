@@ -54,17 +54,18 @@ fn sl_path(depth: f32, surface: f32, scale: f32, dist: f32) -> f32 {
     return min(64.0, dist * a / (1.0 - a));
 }
 
-fn sl_transmitted(uv: vec2<f32>, size: vec2<f32>, clip: vec4<f32>, dist: f32,
-                  slope: vec2<f32>, body: vec3<f32>) -> vec3<f32> {
+fn sl_through_layer(uv: vec2<f32>, size: vec2<f32>, clip: vec4<f32>, dist: f32,
+                  slope: vec3<f32>, body: vec3<f32>, limit: f32) -> vec3<f32> {
+    let sheet = limit < 64.0;
     let z = clip.z / clip.w;
     let scale = clip.w * abs(frame.projection_inverse[2].w);
     var px = sl_pixel(uv, size);
     var depth = sl_depth(px);
-    var path = sl_path(depth, z, scale, dist);
+    var path = min(limit, sl_path(depth, z, scale, dist));
     // A short projected offset scales with the amount of water behind this pixel.
     // Reject a bent lookup in front of the surface to keep the bank out of the bed.
     if water_bend > 0.0 && wave_scale > 0.0 && dist < 40.0 && path > 0.02 {
-        let offset = frame.projection * (frame.view * vec4<f32>(slope.x, 0.0, slope.y, 0.0));
+        let offset = frame.projection * (frame.view * vec4<f32>(slope, 0.0));
         let delta = offset.xy - (clip.xy / clip.w) * offset.w;
         let fade = 1.0 - smoothstep(25.0, 40.0, dist);
         let bend = min(path / (dist + path), 0.46) * (0.52 * water_bend * fade);
@@ -72,21 +73,26 @@ fn sl_transmitted(uv: vec2<f32>, size: vec2<f32>, clip: vec4<f32>, dist: f32,
         if sl_room(shifted) > 0.0 {
             let sample_px = sl_pixel(shifted, size);
             let d = sl_depth(sample_px);
-            // Shift the reference plane along with the lookup. A horizontal
+            // Shift the reference plane along with the lookup. A tangent
             // perturbation changes its reciprocal clip w by offset.w * bend / clip.w.
             let corr = offset.w * bend;
             let bent_surface = z + corr / scale;
-            if d > 0.0 && (bent_surface - d) * scale > 0.0008 {
+            if (d > 0.0 || sheet) && (bent_surface - d) * scale > 0.0008 {
                 px = sample_px;
                 depth = d;
-                path = sl_path(d, bent_surface, scale / (1.0 + corr), dist);
+                path = min(limit, sl_path(d, bent_surface, scale / (1.0 + corr), dist));
             }
         }
     }
-    if depth <= 0.0 || path >= 48.0 { return body; }
-    // Per-channel absorption, measured along the ray *below* the surface.
+    if (!sheet && depth <= 0.0) || path >= 48.0 { return body; }
+    // Per-channel absorption, measured along the light path through the water.
     let transmission = exp2(-vec3<f32>(0.66, 0.278, 0.17) * (path * (water_opacity / 0.54)));
     return mix(body, sl_scene(px), transmission);
+}
+
+fn sl_transmitted(uv: vec2<f32>, size: vec2<f32>, clip: vec4<f32>, dist: f32,
+                  slope: vec2<f32>, body: vec3<f32>) -> vec3<f32> {
+    return sl_through_layer(uv, size, clip, dist, vec3<f32>(slope.x, 0.0, slope.y), body, 64.0);
 }
 
 // Reject sky, foreground and large depth jumps on either side independently.
@@ -199,17 +205,30 @@ fn sl_coast(uv: vec2<f32>, size: vec2<f32>, start: vec4<f32>, direction: vec3<f3
     let fraction = abs(to_edge) / max(abs(line), vec3<f32>(0.00000001));
     let segment = line * min(min(1.0, fraction.z), min(fraction.x, fraction.y));
     let inv_near = abs(frame.projection_inverse[2].w);
+    // Reversed depth is linear along this projected segment. Anything
+    // nearer than both endpoints (e.g. grass in front of the river) cannot
+    // be the reflected bank. Keep the last unoccluded lower bound.
+    let nearest = ray0.z + max(0.0, segment.z);
     var lo = ray0;
     // Low overhead in open water. Keep more samples at both ends.
     for (var i = 0u; i < 6u; i++) {
         let f = (f32(i) + 0.82) * (1.0 / 5.82);
         var hi = ray0 + segment * (f * f * (3.0 - 2.0 * f));
         var hit = sl_depth(sl_pixel(hi.xy, size));
+        if hit > nearest { continue; }
         if hit > hi.z || hit <= 0.0 {
+            // The search bound can pass through occluded pixels. The
+            // candidate UV and depth must stay paired on a visible sample.
+            var upper = hi;
             for (var j = 0u; j < 3u; j++) {
-                let mid = (lo + hi) * 0.5;
+                let mid = (lo + upper) * 0.5;
                 let dz = sl_depth(sl_pixel(mid.xy, size));
-                if dz > mid.z || dz <= 0.0 {
+                if dz > nearest {
+                    // Use the last visible candidate's depth to choose a
+                    // half, without taking colour from the obstruction.
+                    if hit > mid.z { upper = mid; } else { lo = mid; }
+                } else if dz > mid.z || dz <= 0.0 {
+                    upper = mid;
                     hi = mid;
                     hit = dz;
                 } else {
@@ -248,10 +267,54 @@ fn sl_lit_water(body: vec3<f32>, level: vec2<f32>, lm: vec3<f32>) -> vec3<f32> {
     return body * (1.0 - 0.95 * lamp * fade * weight);
 }
 
+// Air looking through an exposed water wall or up at a suspended layer.
+// The opaque scene contains no water exit depth. Approximate one block
+// of water along the face normal and stop sooner at a nearby solid.
+fn sl_outer_water(input: MaterialInput, body: vec3<f32>, occ: f32) -> vec4<f32> {
+    let p = input.position;
+    let dims = textureDimensions(opaque_depth);
+    let clip = frame.projection * (frame.view * vec4<f32>(p, 1.0));
+    if !sl_opaque_ready(input.translucent, dims) || clip.w <= 0.05 {
+        return vec4<f32>(body, water_opacity);
+    }
+
+    let n = input.normal;
+    let dist = max(0.001, length(p));
+    let view = p / dist;
+    let sky = smoothstep(0.27, 0.94, input.light.y);
+    var waves = SlFaceWaves(n, vec3<f32>(0.0));
+    if (water_bend > 0.0 && dist < 40.0) || water_reflect > 0.0 {
+        waves = sl_face_waves(p, n, dist);
+    }
+    let optical = waves.optical;
+    let cosine = clamp(-dot(optical, view), 0.0, 1.0);
+    // Snell's law gives the angle inside the sheet. Its path stays
+    // finite even when the view from air is almost parallel to the wall.
+    let limit = inverseSqrt(1.0 - (1.0 - cosine * cosine) / (1.333 * 1.333));
+    let filtered = sl_lit_water(body, input.light, input.lightmap);
+    let slope = waves.bend;
+    let base = sl_through_layer(input.screen, vec2<f32>(dims), clip, dist, slope, filtered, limit);
+    if water_reflect <= 0.0 { return vec4<f32>(base, 1.0); }
+
+    // No second SSR search. A sky reflection needs both local skylight
+    // and an upward ray. In caves, approximate the surroundings locally.
+    let ray = reflect(view, optical);
+    let access = sky * smoothstep(0.0, 0.16, ray.y);
+    var reflected = filtered;
+    if access > 0.0 {
+        reflected = mix(filtered, sl_environment(ray, occ), access);
+    }
+    let amount = min(1.0, sl_water_fresnel(cosine) * water_reflect);
+    return vec4<f32>(mix(base, reflected, amount), 1.0);
+}
+
 fn sl_surface(input: MaterialInput, body: vec3<f32>, occ: f32) -> vec4<f32> {
     let p = input.position;
-    if frame.eye_in != 0u || input.normal.y < 0.70 || p.y >= 0.0 {
+    if frame.eye_in != 0u {
         return vec4<f32>(body, select(water_opacity, 0.28, frame.eye_in == 1u));
+    }
+    if input.normal.y < 0.70 || p.y >= 0.0 {
+        return sl_outer_water(input, body, occ);
     }
     let dist = max(0.001, length(p));
     let view = p / dist;

@@ -1,11 +1,11 @@
 schema = 1
 id = "shallows_031"
-name = "Shallows 0.3.31"
-version = "0.3.31"
+name = "Shallows 0.3.41"
+version = "0.3.41"
 api = "0.2"
 authors = ["HellOwhatAs"]
 license = "MIT"
-description = "Dynamic skies, shadows and water with vanilla lighting. See the sky and shore reflected in the waves, or dive below the surface."
+description = "Natural water, a weather-sensitive sky and real-time shadows for Horizon."
 
 shared = ["air.wgsl"]
 
@@ -104,9 +104,9 @@ items = ["cloud_amount", "cloud_thickness", "cloud_speed"]
 [[pages]]
 id = "lighting"
 name = "Lighting & Shadows"
-description = "Enable Real-Time Shadows for sunlight through windows. Directional Shading and Glowing Ores work independently."
+description = "Enable Real-Time Shadows for direct sunlight. Directional Shading and Glowing Ores work independently."
 columns = 1
-items = ["sun_shading", "cast_shadows", "map_size", "map_range", "ore_glow"]
+items = ["sun_shading", "cast_shadows", "direct_sun", "map_size", "map_range", "ore_glow"]
 
 [[pages]]
 id = "surface"
@@ -174,14 +174,14 @@ default = 1.00
 [[options]]
 id = "sun_shading"
 name = "Directional Shading"
-description = "Darkens shaded faces based on orientation, skylight and block light. Works even with Real-Time Shadows off."
+description = "Darkens shaded terrain and entities using orientation, skylight and block light. Works even with Real-Time Shadows off."
 type = "bool"
 default = true
 
 [[options]]
 id = "cast_shadows"
 name = "Real-Time Shadows"
-description = "Casts shadows from terrain, trees and window bars. Controls direct sunlight indoors. Turn off to skip the shadow map."
+description = "Casts shadows from terrain, trees and window bars. Controls direct sunlight on surfaces. Turn off to skip the shadow map."
 type = "bool"
 default = true
 
@@ -230,7 +230,7 @@ default = 1.00
 [[options]]
 id = "water_bend"
 name = "Refraction"
-description = "Bends the riverbed view from above and compresses the shore from below. At 0, absorption and reflections still work."
+description = "Bends the view through water from either side, including walls and exposed bottoms. At 0, absorption and reflections still work."
 type = "float"
 min = 0.00
 max = 2.00
@@ -240,7 +240,7 @@ default = 1.00
 [[options]]
 id = "water_opacity"
 name = "Water Absorption"
-description = "Higher values hide deep terrain from above and make water sides more opaque. Underwater Fog controls visibility when diving."
+description = "Controls absorption through open water and exposed water sheets. Underwater Fog controls visibility when diving."
 type = "float"
 min = 0.30
 max = 0.90
@@ -294,7 +294,7 @@ default = 1.00
 [[options]]
 id = "dive_haze"
 name = "Underwater Fog"
-description = "Lower values make terrain and creatures clearer. At 0, a slight water tint and a fade in the distance remain."
+description = "Controls fog along the underwater part of the view. At 0, a slight tint and a fade in the distance remain."
 type = "float"
 min = 0.00
 max = 2.00
@@ -328,3 +328,13 @@ name = "Glowing Ores"
 description = "Brightens exposed veins, including deepslate ores, Nether ores and ancient debris. Emits no light onto nearby blocks."
 type = "bool"
 default = false
+
+[[options]]
+id = "direct_sun"
+name = "Direct Sunlight"
+description = "Requires Real-Time Shadows. Surfaces with zero skylight receive no direct sun. Set to 0 to keep shadows alone."
+type = "float"
+min = 0.0
+max = 3.0
+step = 0.10
+default = 1.50
