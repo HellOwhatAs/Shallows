@@ -1,32 +1,32 @@
-description = "为 Horizon 提供自然水面、随天气变化的天空与实时阴影。"
+description = "自然水面、雨滴涟漪、动态云层和实时阴影，适用于 Horizon。"
 
 [pages.main]
-name = "常规"
-description = "水体总开关和双向折射在「水体与折射」。水上、水下的倒影可分别调节。"
-
-[pages.sky]
-name = "天空与天气"
-description = "云层随天气变化，同时影响水上看到的天空倒影。"
-
-[pages.lighting]
-name = "光照与阴影"
-description = "开启实时投影后可调节直射阳光。背阴明暗和矿石发光可独立调节。"
+name = "Shallows 设置"
+description = "水体总开关在「水体与倒影」，方块雨滴在「雨滴涟漪」。"
 
 [pages.surface]
-name = "水体与折射"
-description = "自然水面是水体总开关。折射影响水面两侧，吸光控制从水上看水底的深浅。"
-
-[pages.reflection]
-name = "水上倒影"
-description = "只影响水上视角。潜水看到的倒影请在「水下视野」中调整。"
-
-[pages.waves]
-name = "波浪与过滤"
-description = "水面两侧共用波纹。开阔水面移动时有闪烁，可增大过滤强度。"
+name = "水体与倒影"
+description = "「自然水面」控制整套水体效果。双向折射也影响水下，潜水时的能见度在「水下视野」中调节。"
 
 [pages.dive]
 name = "水下视野"
-description = "调节水下能见度、仰视范围和河床倒影。岸景形变幅度在「水体与折射」里调节。"
+description = "开启「自然水面」后，调节水下能见度、仰视时可见的天空范围和水面下方的倒影。"
+
+[pages.waves]
+name = "水波"
+description = "调节晴雨天都有的水波。雨点落下时的波纹在「雨滴涟漪」中调节。"
+
+[pages.rain]
+name = "雨滴涟漪"
+description = "强度和密度由水面与方块共用。下方两个开关只影响方块。"
+
+[pages.sky]
+name = "云层"
+description = "云层会随天气变化。这里的设置也会改变水面倒映的云。"
+
+[pages.lighting]
+name = "光照与阴影"
+description = "实时投影控制直射阳光和阴影。背阴明暗、矿石发光可独立使用。"
 
 [options.cloud_amount]
 name = "云量"
@@ -42,7 +42,7 @@ description = "控制云层移动和形变。设为 0 固定云形，天气和�
 
 [options.sun_shading]
 name = "背阴明暗"
-description = "根据朝向、天空光和方块光压暗地形和实体的背阴面。关闭实时投影后仍可使用。"
+description = "白天根据表面朝向、天空光和方块光压暗地形和实体的背阴面。关闭实时投影后仍可使用。"
 
 [options.cast_shadows]
 name = "实时投影"
@@ -58,15 +58,15 @@ description = "需开启实时投影。距离越远，覆盖范围越大，相�
 
 [options.sky_sheen]
 name = "自然水面"
-description = "控制水波、吸光、折射、倒影和水下雾。关闭后使用原版水材质与水雾，保留所选光照效果。"
+description = "控制水波、水面雨纹、吸光、折射、倒影和水下雾。关闭后使用原版水材质与水雾，方块雨纹不受影响。"
 
 [options.screen_reflection]
 name = "岸景倒影（SSR）"
-description = "需开启自然水面且水面反光大于 0。只追踪画面内可见的景物，关闭后保留远水起伏、天空倒影和高光。"
+description = "需开启自然水面且水面反光大于 0。只追踪画面内可见的景物。关闭后仍保留天空倒影和高光。"
 
 [options.water_reflect]
 name = "水面反光"
-description = "1.00 按空气与水的菲涅耳反射率混合天空、岸景和日月倒影。设为 0 跳过反射，保留吸光与折射。"
+description = "控制从水上看到的倒影。设为 0 可跳过天空、日月和岸景反射，保留吸光和折射。"
 
 [options.water_bend]
 name = "双向折射"
@@ -74,19 +74,19 @@ description = "调节从水里和水外看向水面、侧壁及外露底面时�
 
 [options.water_opacity]
 name = "水体吸光"
-description = "调节水中的吸光强度。外侧面和外底面按一格厚的水层估算，遇到近处实体表面会缩短。"
+description = "数值越大，从水面上越难看清水底。潜水时的能见度由「水下距离雾」控制。"
 
 [options.wave_scale]
-name = "波纹强度"
-description = "控制水面两侧的波动幅度。设为 0 消除波纹，水下斜看时仍可有整体折射形变。"
+name = "水波强度"
+description = "调节普通水波的起伏幅度。设为 0 后，雨滴涟漪和水下折射仍可使景物变形。"
 
 [options.wave_size]
-name = "波纹大小"
-description = "控制波峰间距。数值越大，波纹越疏。"
+name = "波峰间距"
+description = "数值越大，水波的波峰相隔越远。雨纹大小不变。"
 
 [options.wave_speed]
 name = "起伏速度"
-description = "设为 0 固定波形。转动视角或光照变化时，倒影仍会改变。"
+description = "设为 0 可固定普通水波的波形，雨滴涟漪仍会扩散。"
 
 [options.wave_filter]
 name = "水波抗闪烁"
@@ -94,7 +94,7 @@ description = "按像素覆盖范围过滤细波，并柔化远处岸景倒影�
 
 [options.dive_haze]
 name = "水下距离雾"
-description = "调节视线在水中经过的这段距离产生的雾。数值越低水越清澈，设为 0 仍保留轻微水色和远端淡出。"
+description = "调节水中距离雾和深潜时天空细节的衰减。数值越低水越清澈，设为 0 仍保留轻微水色和远端淡出。"
 
 [options.dive_reflection]
 name = "水下反射"
@@ -102,7 +102,7 @@ description = "控制河床倒影和视窗外的反射。设为 0 跳过倒影�
 
 [options.dive_angle]
 name = "视窗半角（度）"
-description = "从正上方向外量。越大越容易看到岸景，默认 62°。会影响折射形变及倒影开始的位置。"
+description = "从正上方向外量，默认 62°，不随潜水深度改变。调大会扩大岸景视野，也会影响折射形变。"
 
 [options.ore_glow]
 name = "矿石发光"
@@ -111,3 +111,19 @@ description = "提亮暗处可见的矿纹，包括深层矿石、下界矿石�
 [options.direct_sun]
 name = "直射阳光"
 description = "需开启实时投影。天空光为零的表面不接收额外直射。设为 0 时仍保留阴影。"
+
+[options.rain_ripples]
+name = "涟漪强度"
+description = "从 6 格开始淡出，8 格外停止采样。设为 0 可关闭水面和方块的雨纹，空中的雨丝仍然可见。"
+
+[options.rain_density]
+name = "涟漪密度"
+description = "调节雨天和雷暴时水面与方块上的落点数量。数值越高，采样越多。空中雨丝的数量不变。"
+
+[options.ground_drops]
+name = "方块雨滴"
+description = "在露天方块顶面显示落点起伏和扩散波纹。关闭后仍可保留自然水面上的雨纹。"
+
+[options.drop_glint]
+name = "方块雨纹微光"
+description = "需开启「方块雨滴」。关闭后方块上只保留短暂的纹理扭曲，不影响水面反光。"

@@ -64,7 +64,7 @@ fn sl_through_layer(uv: vec2<f32>, size: vec2<f32>, clip: vec4<f32>, dist: f32,
     var path = min(limit, sl_path(depth, z, scale, dist));
     // A short projected offset scales with the amount of water behind this pixel.
     // Reject a bent lookup in front of the surface to keep the bank out of the bed.
-    if water_bend > 0.0 && wave_scale > 0.0 && dist < 40.0 && path > 0.02 {
+    if water_bend > 0.0 && dist < 40.0 && path > 0.02 && any(slope != vec3<f32>(0.0)) {
         let offset = frame.projection * (frame.view * vec4<f32>(slope, 0.0));
         let delta = offset.xy - (clip.xy / clip.w) * offset.w;
         let fade = 1.0 - smoothstep(25.0, 40.0, dist);
@@ -324,23 +324,27 @@ fn sl_surface(input: MaterialInput, body: vec3<f32>, occ: f32) -> vec4<f32> {
     var alpha = mix(water_opacity, 0.95, oblique * oblique);
     let pixel = sl_footprint(dist, -p.y);
     let footprint = select(pixel, SL_REFLECTION_WIDTH * pixel, water_reflect > 0.0);
-    let bend = water_bend > 0.0 && dist < 40.0;
-    var waves = SlSlopes();
-    if water_reflect > 0.0 || bend {
-        waves = sl_slopes(world.xz, dist, select(footprint, pixel, bend), footprint);
-    }
-    let filtered = sl_lit_water(body, input.light, input.lightmap);
-    var base = filtered;
     let dims = textureDimensions(opaque_depth);
     let size = vec2<f32>(dims);
     let clip = frame.projection * (frame.view * vec4<f32>(p, 1.0));
     let ready = sl_opaque_ready(input.translucent, dims) && clip.w > 0.05;
+    let trace = screen_reflection && ready;
+    let reflection_enabled = water_reflect > 0.0 && (trace || skylight > 0.0);
+    let bend = ready && water_bend > 0.0 && dist < 40.0;
+    var waves = SlSlopes();
+    if reflection_enabled || bend {
+        waves = sl_slopes(world.xz, dist, select(footprint, pixel, bend), footprint);
+        let rain = sl_rain_slope(world.xz, dist, p, input.light.y);
+        waves.specular += rain;
+        waves.bend += 0.85 * rain;
+    }
+    let filtered = sl_lit_water(body, input.light, input.lightmap);
+    var base = filtered;
     if ready {
         base = sl_transmitted(input.screen, size, clip, dist, waves.bend, filtered);
         alpha = 1.0;
     }
-    let trace = screen_reflection && ready;
-    if water_reflect == 0.0 || (!trace && skylight == 0.0) {
+    if !reflection_enabled {
         return vec4<f32>(base, alpha);
     }
 
@@ -370,5 +374,7 @@ fn sl_surface(input: MaterialInput, body: vec3<f32>, occ: f32) -> vec4<f32> {
         }
         reflected = mix(sky, nearby.rgb, nearby.a);
     }
+    // Rain changes the two rays and their Fresnel balance upstream.
+    // A crest over a dark reflection should stay dark.
     return vec4<f32>(mix(base, reflected, fresnel), alpha);
 }

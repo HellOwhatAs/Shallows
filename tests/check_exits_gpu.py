@@ -23,10 +23,17 @@ DEPTH = VS + f"""
 """
 CAMERA = """
 @group(0) @binding(0) var<storage,read_write> output:array<vec4f>;
-@group(0) @binding(1) var<uniform> params:vec4f; // seconds, eye_in, normal.y, normal.x
+struct Camera {
+    face:vec4f,     // seconds, eye_in, normal.y, normal.x
+    weather:vec4f,  // rainfall, precipitation type, skylight, unused
+}
+@group(0) @binding(1) var<uniform> camera:Camera;
 
 @compute @workgroup_size(8,8)
 fn test(@builtin(global_invocation_id) id:vec3u) {
+    let params = camera.face;
+    frame.rain = camera.weather.x;
+    frame.precipitation = u32(camera.weather.y);
     let size = textureDimensions(opaque_depth);
     let width = size.x / 3u;
     frame.resolution = vec2f(size);
@@ -48,7 +55,7 @@ fn test(@builtin(global_invocation_id) id:vec3u) {
     m.normal = n;
     m.translucent = true;
     m.fluid = 1u;
-    m.light = vec2f(.7,0.);
+    m.light = vec2f(.7,camera.weather.z);
     m.lightmap = vec3f(.36,.31,.25);
     m.lit_tint = vec3f(.12,.17,.19);
     output[id.x + id.y * width] = material(m).color;
@@ -95,7 +102,7 @@ class WaterExits(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         d = cls.dev = wgpu.gpu.request_adapter_sync().request_device_sync()
-        gl = d.adapter.info["backend_type"] == "OpenGL"
+        gl = d.adapter.info["backend_type"] in ("OpenGL", "OpenGLES")
         blob = next(iter(build.build(opengl=gl).values()))
         _, stages = unpack(blob)
         cls.shader = d.create_shader_module(code=PRE + stages["material"] + CAMERA)
@@ -110,9 +117,9 @@ class WaterExits(unittest.TestCase):
             return tex.create_view()
 
         with ZipFile(BytesIO(blob)) as z:
-            field, waves = [
+            field, waves, rain = [
                 texture(np.array(Image.open(BytesIO(z.read(f))).convert("RGBA")))
-                for f in ("field.png", "wave_mip.png")
+                for f in ("field.png", "wave_mip.png", "rain.png")
             ]
         y, x = np.indices((OPENING, OPENING))
         cls.background = (24 + 192 * ((x // 6 + y // 6) % 2)).astype("uint8")
@@ -125,7 +132,7 @@ class WaterExits(unittest.TestCase):
             size=16 * OPENING**2, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
         )
         cls.cfg = d.create_buffer(
-            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
+            size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
         )
         repeat = d.create_sampler(
             min_filter="linear", mag_filter="linear", address_mode_u="repeat", address_mode_v="repeat"
@@ -135,10 +142,11 @@ class WaterExits(unittest.TestCase):
             0: {"buffer": cls.out}, 1: {"buffer": cls.cfg},
             2: depth, 3: d.create_sampler(compare="less"),  # shadows disabled
             4: field, 5: repeat, 9: waves, 10: repeat, 11: depth,
+            13: rain, 14: d.create_sampler(min_filter="linear", mag_filter="linear"),
         }
         cls.pipelines = {}
 
-    def draw(self, face, time=3.125, rim=0, **settings):
+    def draw(self, face, time=3.125, rim=0, weather=(0., 0., 0.), **settings):
         # Suppress reflected motion so only movement of transmitted detail counts.
         constants = dict(water_reflect=0., dive_reflection=0., **settings)
         key = tuple(constants.items())
@@ -153,7 +161,7 @@ class WaterExits(unittest.TestCase):
             layout=p.get_bind_group_layout(0),
             entries=[{"binding": k, "resource": v} for k, v in resources.items()],
         )
-        self.dev.queue.write_buffer(self.cfg, 0, np.array([time, *face], "f"))
+        self.dev.queue.write_buffer(self.cfg, 0, np.array([time, *face, *weather, 0.], "f"))
         enc = self.dev.create_command_encoder()
         cs = enc.begin_compute_pass()
         cs.set_pipeline(p)
@@ -194,6 +202,26 @@ class WaterExits(unittest.TestCase):
                 smooth = self.draw(face, wave_scale=0.)
                 moved = (smooth > .4) != (self.background > 128)
                 self.assertGreater(moved.mean(), .01)
+
+    def test_rain_on_top_surface_only(self):
+        # With ordinary waves off, the transmitted checkerboard should move
+        # only on the upper surface, from either side and in exposed rain.
+        for name, face in (EXITS | OUTSIDE).items():
+            with self.subTest(face=name):
+                def difference(time, weather):
+                    args = dict(weather=weather, wave_scale=0., time=time)
+                    return abs(self.draw(face, rain_ripples=1., **args)
+                               - self.draw(face, rain_ripples=0., **args))
+
+                # Rain is sparse. A single frame may have no impacts above
+                # the left half of this small opening, where the bed is visible.
+                wet = np.maximum.reduce([difference(t, (1., 1., 1.)) for t in (3.125, 3.75, 4.3)])
+                if name in ("overhead", "surface"):
+                    self.assertGreater((wet > .1).mean(), .001)
+                else:
+                    np.testing.assert_allclose(wet, 0., atol=1e-6)
+                for weather in ((1., 1., .8), (1., 2., 1.), (0., 1., 1.)):
+                    np.testing.assert_allclose(difference(4.3, weather), 0., atol=1e-6)
 
     def test_foreground_rim_never_enters_the_opening(self):
         for name, face in (EXITS | OUTSIDE).items():

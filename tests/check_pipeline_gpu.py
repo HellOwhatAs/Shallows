@@ -37,14 +37,16 @@ struct Frame {
     light_direction: vec3f, sun_direction: vec3f, moon_direction: vec3f, moon_phase: u32,
     camera_position: vec3f, time: f32, fog_color: vec3f, fog_environment: vec4f, fog_render: vec4f,
     eye_light_smooth: vec2f, rain: f32, thunder: f32, night_vision: f32, blindness: f32, darkness: f32,
+    precipitation: u32,
 }
 var<private> frame: Frame;
+struct WeatherInput { color: vec4f, light: vec2f, position: vec3f, snow: bool }
 struct SkyInput { direction: vec3f, color: vec4f }
 struct Surface { color: vec4f }
 struct MaterialInput {
     albedo: vec4f, lit_tint: vec3f, normal: vec3f, position: vec3f, screen: vec2f,
     light: vec2f, lightmap: vec3f, emission: f32, material: u32, translucent: bool,
-    fluid: u32, tint: vec4f, shaded_tint: vec4f,
+    fluid: u32, tint: vec4f, shaded_tint: vec4f, uv: vec2f, tangent: vec4f,
 }
 struct EntityInput {
     albedo: vec4f, tint: vec4f, shade: f32, overlay: vec4f, lightmap: vec3f, colored_light: vec3f,
@@ -66,11 +68,20 @@ fn vanilla_fog(p: vec3f) -> f32 { return smoothstep(39., 108., length(p)); }
 @group(0) @binding(10) var sl_wave_mip_sampler: sampler;
 @group(0) @binding(11) var opaque_depth: texture_depth_2d;
 @group(0) @binding(12) var opaque_color: texture_2d<f32>;
+@group(0) @binding(13) var sl_rain_map: texture_2d<f32>;
+@group(0) @binding(14) var sl_rain_map_sampler: sampler;
+// DROPS ATLAS STUB
+// Real terrain supplies these sprite-local functions. The dedicated rain tests
+// use a patterned surface and matching albedo in place of the constant sprite.
+fn block_texture(uv: vec2f) -> vec4f { return vec4f(0.5,0.5,0.5,1.0); }
+fn block_texture_size() -> vec2f { return vec2f(16.0); }
+fn block_texture_lod() -> f32 { return 0.0; }
 """
 VS = """@vertex fn vs(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
     return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }"""
 FS = {
+    "weather": "return weather(WeatherInput(p, p.xy, p.xyz, p.x > 2.));",
     "sky": "return sky(SkyInput(normalize(p.xyz),vec4f(.4)));",
     "entity": """var m:EntityInput;
        m.kind=u32(p.x)%2u; m.position=p.xyz; m.normal=normalize(p.xyz);
@@ -89,8 +100,11 @@ def variants(cfg, stage, source):
     if stage == "material":
         yield "no_water", {"sky_sheen": False}
         yield "no_ssr", {"screen_reflection": False}
+        yield "no_rain_ripples", {"rain_ripples": 0.0}
+        yield "no_ground_rain", {"ground_drops": False}
+        yield "refraction_only", {"drop_glint": False}
         yield "ores", {"ore_glow": True}
-    if stage != "sky":
+    if stage in ("material", "entity"):
         yield "no_shadows", {"cast_shadows": False}
         yield "shadows_only", {"direct_sun": 0.0}
     for edge in ("min", "max"):

@@ -1,20 +1,31 @@
-# Shallows
+# Shallows 0.3.51
 
-[下载 v0.3.41](https://github.com/HellOwhatAs/Shallows/releases/tag/v0.3.41) · [设置手册](docs/SETTINGS.zh-CN.md) · [更新说明](releases/v0.3.41.md#简体中文) · [English](README.md)
+[下载光影包](https://github.com/HellOwhatAs/Shallows/releases/tag/v0.3.51) · [设置手册](docs/SETTINGS.zh-CN.md) · [更新说明](releases/v0.3.51.md#简体中文) · [English](README.md)
 
-Shallows 是一款轻量的 [Horizon](https://playhorizon.dev/) 原生光影，保留了原版方块贴图和生物群系的颜色。站在浅滩上，低头能透过波纹看清河床，抬眼便能看见对岸的树和云映在水里。
+Shallows 是一款轻量的 [Horizon](https://playhorizon.dev/) 原生光影，保留原版方块贴图和生物群系的颜色。雨天可以看见雨点打散水里的树影，也能看见原木上的纹理随涟漪短暂弯曲。潜入深水，天空和云朵会逐渐淡去。
 
-![丛林倒映在水湾里，近岸浅水下的砂砾和海草清晰可见](docs/screenshots/shallows.webp)
+![Shallows 0.3.41 实机画面，丛林倒映在水湾里，近岸浅水下的砂砾和海草清晰可见](docs/screenshots/shallows.webp)
 
 ## 安装
 
-已在 Horizon `11cd443`、Shader API `0.2` 上实测。只需在客户端安装，服务端无需改动。
+适用于 Horizon `11cd443`、Shader API `0.2`。中英文包共用设置，任选一个安装即可。
 
-1. 根据光影设置界面的语言，**任选一个**安装包下载。[简体中文](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.41/Shallows-0.3.41-zh-CN.hshader) · [English](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.41/Shallows-0.3.41.hshader)
-2. 关闭 Horizon，把 `.hshader` 文件直接放进客户端的 `shaderpacks` 文件夹，无需解压。Windows 默认路径为 `%APPDATA%\horizon\shaderpacks`。
-3. 启动 Horizon，在视频设置中选择 **Shallows 0.3.41**。
+1. 下载[简体中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51-zh-CN.hshader)或[英文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51.hshader)。
+2. 关闭 Horizon，把旧版 Shallows 移出 `shaderpacks`，将新的光影包放入该文件夹，无需解压。Windows 默认路径为 `%APPDATA%\horizon\shaderpacks`。
+3. 选择 **Shallows 0.3.51**。雨天斜看两三格外的原木或石砖路，切换「雨滴涟漪 → 方块雨纹微光」，可以对比仅扭动纹理和带反光的效果。
 
-从 v0.3.31 升级或切换语言时，替换原有的 Shallows 文件即可。两个语言包共用已保存的设置，菜单语言由安装的文件决定。
+## 设置导航
+
+首页将 25 项设置分为六组。原有设置的 ID、存储顺序和默认值保持不变。
+
+| 分组 | 可调内容 |
+| --- | --- |
+| [水体与倒影](docs/SETTINGS.zh-CN.md#水体与倒影) | 自然水面总开关、双向折射、吸光、水面反光、岸景倒影（SSR） |
+| [水下视野](docs/SETTINGS.zh-CN.md#水下视野) | 水下距离雾、视窗半角、水下反射 |
+| [水波](docs/SETTINGS.zh-CN.md#水波) | 水波强度、波峰间距、起伏速度、抗闪烁 |
+| [雨滴涟漪](docs/SETTINGS.zh-CN.md#雨滴涟漪) | 水面和方块共用的涟漪强度与密度、方块雨滴、方块雨纹微光 |
+| [云层](docs/SETTINGS.zh-CN.md#云层) | 云量、云层厚度、云速 |
+| [光照与阴影](docs/SETTINGS.zh-CN.md#光照与阴影) | 实时投影、直射阳光、阴影分辨率和距离、背阴明暗、矿石发光 |
 
 ## 水上与水下
 
@@ -39,14 +50,18 @@ Shallows 是一款轻量的 [Horizon](https://playhorizon.dev/) 原生光影，�
 | --- | --- |
 | 降低阴影开销 | 将**阴影分辨率**从 1536 降到 512，**阴影距离**从 64 格降到 32 格。 |
 | 减轻显卡负担，同时保留天空倒影 | 关闭**岸景倒影（SSR）**，保留水波、云层倒影和日光高光。 |
+| 只保留水面雨纹 | 关闭**方块雨滴**。 |
+| 保留空中雨丝，关闭全部雨纹 | 将**涟漪强度**设为 0。 |
 | 保留阴影，让日照柔和些 | 保持**实时投影**开启，将**直射阳光**从 1.5 逐步调低，最低可设为 0。 |
 | 在水下看得更远 | 调低**水下距离雾**。如果还想改变景物的扭曲程度，可单独调整**双向折射**。 |
 | 让裸露的矿纹更显眼 | 开启**矿石发光**。默认关闭，开启后不会照亮周围方块。 |
 
-[设置手册](docs/SETTINGS.zh-CN.md)列出了全部 21 项设置、默认值和调节范围。
+[设置手册](docs/SETTINGS.zh-CN.md)列出了全部 25 项设置、默认值和调节范围。
 
 ### 已知限制
 
+- 根据表面的天空光估计遮雨程度，窄桥、玻璃顶和浅水河床可能误判。降水类型取自相机所在的生物群系。涟漪与游戏中的雨丝独立生成。
+- 栅栏等窄面上只显示与表面相交的那一段弧线。纹理对比度和视角会影响雨纹的可见程度。
 - 只有从水上看水体顶面时才使用屏幕空间反射（SSR）。画面外或被遮挡的景物可能不会出现在倒影里。
 - 水下看低桥偶尔有重影，斜看狭窄井口时纹理可能拉伸。折射可能漏掉玻璃等透明物体。水帘厚度按约一格估算，多层水体重叠时可能显得过于清澈。
 - 超出阴影图范围后，根据天空光和表面朝向估算日照，远处山脊的投影可能缺失。天空光为零的表面不接收直射阳光，长隧道深处也会受此限制。

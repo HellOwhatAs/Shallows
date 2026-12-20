@@ -129,10 +129,66 @@ fn sl_exit_fog(c: vec3<f32>, source: vec3<f32>, path: f32) -> vec3<f32> {
     return mix(c, corrected, trust);
 }
 
-// Sky has no baked water fog and needs only the forward calculation.
-fn sl_straight(px: vec2<i32>, z: f32, size: vec2<f32>, dist: f32) -> vec3<f32> {
+// An actual exit (e.g. the side of a waterfall) can look directly at the
+// low sky. Restore only the missing background gradient, then fog the water
+// segment once. The full dome stays in the sky pass. No extra scene reads.
+fn sl_exit_sky(c: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
+    if ray.y <= -0.014 || ray.y >= 0.22 { return c; }
+    let fog = sl_dive_light();
+    let air = sl_sky_base(ray, sl_day(), sl_sunset(), dot(ray, frame.sun_direction));
+    let gradient = (air - fog) * smoothstep(-0.014, 0.105, ray.y);
+    let missing = gradient * (1.0 - sl_dive_sky_weight(ray.y));
+    // Depth zero may already contain a highlight or a partially covered edge.
+    // Limit the correction to the gradient still absent from this sample.
+    let needed = (fog + gradient) - c;
+    return c + clamp(needed, min(missing, vec3<f32>(0.0)), max(missing, vec3<f32>(0.0)));
+}
+
+// Approximate the broad forward-scattered component of direct sunlight.
+// Use the transmitted direction to keep it aligned with the original sun.
+// Only the solar neighbourhood checks clouds, at the same UV for every ray.
+fn sl_solar_scatter(ray: vec3<f32>, optical: f32) -> vec3<f32> {
+    let sun = frame.sun_direction;
+    if sun.y <= 0.02 || frame.rain >= 1.0 || optical >= 54.0 { return vec3<f32>(0.0); }
+    let width = 0.048 + 0.21 * smoothstep(8.0, 47.0, optical);
+    let offset = max(0.0, 1.0 - dot(ray, sun));
+    if offset >= width { return vec3<f32>(0.0); }
+    let t = 1.0 - offset / width;
+    var visible = (1.0 - frame.rain) * smoothstep(0.02, 0.45, sun.y);
+    if sl_cloud_visible(sun.y) {
+        visible *= 1.0 - sl_cloud_profile(sl_cloud_uv(sun), sun, sl_cover()).x;
+    }
+    let energy = 0.54 * (1.0 - smoothstep(26.0, 54.0, optical));
+    return sl_solar() * (energy * visible * t * t * t);
+}
+
+// The sky image, including the sharp disc, loses contrast first. A faint
+// diffuse sky and a broader solar lobe share the original water transmission.
+// Keep the reflection threshold, shoreline, water walls and terrain intact.
+fn sl_sky_through_water(c: vec3<f32>, ray: vec3<f32>, depth: f32, path: f32) -> vec3<f32> {
+    if depth <= 8.0 || dive_haze <= 0.0 { return sl_fog_below(c, path); }
+    let vision = clamp(frame.night_vision, 0.0, 1.0);
+    let optical = path * dive_haze * (1.0 - 0.55 * vision);
+    let loss = smoothstep(8.0, 16.0, depth) * smoothstep(10.0, 26.0, optical);
+    if loss <= 0.0 { return sl_fog_below(c, path); }
+    let base = sl_dive_light();
+    if optical >= 54.0 && loss >= 1.0 { return base; }
+    let fog = sl_water_fog(path);
+    if fog.transmission.b <= 0.0 { return base; }
+    let zenith = sl_sky_base(vec3<f32>(0.0, 1.0, 0.0), sl_day(), 0.0, 0.0);
+    let up = clamp(depth / path, 0.0, 1.0);
+    let ambient = zenith * ((0.08 + 0.26 * up * up) * (1.0 - smoothstep(14.0, 36.0, optical)));
+    let scattered = ambient + sl_solar_scatter(ray, optical);
+    let light = mix(c * fog.tint, base + scattered * fog.tint, loss);
+    return mix(base, light, fog.transmission);
+}
+
+fn sl_straight(px: vec2<i32>, z: f32, size: vec2<f32>, dist: f32, depth_to_top: f32) -> vec3<f32> {
     let c = sl_scene(px);
-    if z <= 0.0 { return sl_fog_below(c, dist); }
+    if z <= 0.0 {
+        let ray = normalize(sl_relative(sl_center(px, size), 0.0));
+        return sl_sky_through_water(sl_exit_sky(c, ray), ray, depth_to_top, dist);
+    }
     return sl_exit_fog(c, sl_relative(sl_center(px, size), z), dist);
 }
 
@@ -140,11 +196,12 @@ fn sl_straight(px: vec2<i32>, z: f32, size: vec2<f32>, dist: f32) -> vec3<f32> {
 // bank is a wall perpendicular to the exit plane and facing the camera.
 fn sl_exit_color(input: MaterialInput, dest: vec2<f32>, size: vec2<f32>,
                  clip: vec4<f32>, dist: f32) -> vec3<f32> {
+    let depth_to_top = select(0.0, input.position.y, input.normal.y < -0.70);
     let center = sl_pixel(input.screen, size);
     let px = sl_pixel(dest, size);
     let z = sl_depth(px);
     if all(px == center) || z <= 0.0 {
-        return sl_straight(px, z, size, dist);
+        return sl_straight(px, z, size, dist, depth_to_top);
     }
     let p = input.position;
     let n = -input.normal;
@@ -165,17 +222,17 @@ fn sl_exit_color(input: MaterialInput, dest: vec2<f32>, size: vec2<f32>,
     let corrected = sl_pixel(mix(input.screen, sl_center(px, size), scale), size);
     if all(corrected == px) {
         if gap >= 0.0 { return sl_exit_fog(sl_scene(px), hit, dist); }
-        return sl_straight(center, sl_depth(center), size, dist);
+        return sl_straight(center, sl_depth(center), size, dist, depth_to_top);
     }
     // A second wall can invalidate the estimate at a corner. Validate
     // the final texel before using its color and correcting its fog.
     let depth = sl_depth(corrected);
     if depth <= 0.0 || all(corrected == center) {
-        return sl_straight(corrected, depth, size, dist);
+        return sl_straight(corrected, depth, size, dist, depth_to_top);
     }
     let source = sl_relative(sl_center(corrected, size), depth);
     if dot(source - p, n) < 0.0 {
-        return sl_straight(center, sl_depth(center), size, dist);
+        return sl_straight(center, sl_depth(center), size, dist, depth_to_top);
     }
     return sl_exit_fog(sl_scene(corrected), source, dist);
 }
@@ -211,11 +268,13 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     let warp = water_bend > 0.0;
     if ready && !warp && dive_reflection == 0.0 {
         let px = sl_pixel(input.screen, size);
-        return vec4<f32>(sl_straight(px, sl_depth(px), size, dist), 1.0);
+        return vec4<f32>(sl_straight(px, sl_depth(px), size, dist, p.y), 1.0);
     }
 
     let pixel = sl_footprint(dist, max(0.01, p.y));
-    let slope = sl_slopes(p.xz + frame.camera_position.xz, dist, pixel, pixel).bend;
+    let xz = p.xz + frame.camera_position.xz;
+    let rain = sl_rain_slope(xz, dist, p, input.light.y);
+    let slope = sl_slopes(xz, dist, pixel, pixel).bend + 0.85 * rain;
     let tilt = slope - input.normal.xz * 0.42;
     let n = normalize(vec3<f32>(tilt.x, 1.0, tilt.y));
     let cosine = clamp(dot(n, dir), 0.0, 1.0);
@@ -226,7 +285,8 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     let tir = 1.0 - smoothstep(-0.028, 0.047, k);
     let edge = 1.0 - sqrt(clamp(k, 0.0, 1.0));
     let fresnel = 0.0204 + 0.9796 * edge * edge * edge * edge * edge;
-    let weight = mix(fresnel, 1.0, tir) * dive_reflection;
+    let specular = mix(fresnel, 1.0, tir);
+    let weight = (specular + (1.0 - specular) * sl_rain_gloss(rain)) * dive_reflection;
 
     var through = vec3<f32>(0.0);
     if ready && weight < 0.9999 {
@@ -245,6 +305,6 @@ fn sl_underside(input: MaterialInput, body: vec3<f32>) -> vec4<f32> {
     if !ready {
         return vec4<f32>(sl_fog_below(dark, dist), mix(0.13, 1.0, weight));
     }
-    let reflected = sl_return_light(p, clip, r, size, dist, dark, open, weight);
+    let reflected = sl_return_light(p, clip, r, size, dist, dark, open, specular * dive_reflection);
     return vec4<f32>(mix(through, reflected, weight), 1.0);
 }

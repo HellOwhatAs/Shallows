@@ -98,3 +98,9 @@ fn sl_submerged() -> bool {
     return sky_sheen && frame.dimension == 0 && frame.eye_in == 1u && frame.fog_environment.x < 0.0
         && frame.blindness <= 0.0 && frame.darkness <= 0.0;
 }
+
+// Bare background beyond finite water and terrain should meet the same fog.
+// Finish the blend before the widest normal underwater viewing window (72 deg).
+fn sl_dive_sky_weight(up: f32) -> f32 {
+    return smoothstep(0.12, 0.22, up);
+}

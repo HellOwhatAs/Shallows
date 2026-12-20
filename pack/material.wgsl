@@ -4,9 +4,8 @@ override ore_glow: bool = false;
 
 // The atlas supplies a sprite ID. Gate the effect before looking at albedo.
 // Apply a minimum radiance after lighting but before fog, without a light pass.
-fn sl_ore(lit: vec3<f32>, input: MaterialInput) -> vec3<f32> {
-    if !ore_glow || input.material == 0u || input.fluid != 0u || input.translucent { return lit; }
-    let albedo = input.albedo.rgb;
+fn sl_ore(lit: vec3<f32>, albedo: vec3<f32>, input: MaterialInput) -> vec3<f32> {
+    if !ore_glow || input.material == 0u || input.material > 5u || input.fluid != 0u || input.translucent { return lit; }
     var glow = vec3<f32>(0.0);
     switch input.material {
         case 1u, 5u: {
@@ -42,7 +41,7 @@ fn sl_ore(lit: vec3<f32>, input: MaterialInput) -> vec3<f32> {
 fn material(input: MaterialInput) -> Surface {
     let original = input.albedo * vec4<f32>(input.lit_tint, 1.0);
     if frame.dimension != 0 {
-        return sl_vanilla_fog(vec4<f32>(sl_ore(original.rgb, input), original.a), input.position);
+        return sl_vanilla_fog(vec4<f32>(sl_ore(original.rgb, input.albedo.rgb, input), original.a), input.position);
     }
     let sun = sl_lighting(input.position, input.normal, input.light, input.emission,
                           !input.translucent && input.fluid == 0u);
@@ -59,10 +58,12 @@ fn material(input: MaterialInput) -> Surface {
         }
         return sl_scene_fog(sl_surface(input, body, sun.occlusion), input.position);
     }
-    let lit = original.rgb * (1.0 - sun.darkening);
+    let drop = sl_drop(input);
+    let lit = drop.rgb * input.lit_tint * (1.0 - sun.darkening);
     // The baked vertex colour carries biome tint, face shading and AO.
-    let surface = input.albedo.rgb * input.shaded_tint.rgb;
+    let surface = drop.rgb * input.shaded_tint.rgb;
     let sunlit = sl_sunlit(lit, surface, sun.direct);
-    let c = vec4<f32>(sl_ore(sunlit, input), original.a);
+    // Use the same displaced texel for the vein mask and the lit surface.
+    let c = vec4<f32>(sl_drop_light(sl_ore(sunlit, drop.rgb, input), drop.a), original.a);
     return sl_scene_fog(c, input.position);
 }

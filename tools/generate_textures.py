@@ -1,4 +1,4 @@
-"""Rebuild or check the three periodic RGBA8 lookup tables used by Shallows.
+"""Rebuild or check the four periodic RGBA8 lookup tables used by Shallows.
 
 The generation path uses only seeded mathematical fields. PNG alpha stores
 data, so the images must be loaded without premultiplication or compositing.
@@ -183,13 +183,15 @@ def textures():
     yield "field.png", np.dstack([rg, relief, alpha]), 9
     yield "wave_mip.png", filtered_slopes(rg), 9
     yield "extent.png", cloud_extent(relief, alpha), 6
+    from rain_atlas import rain_atlas
+    yield "rain.png", rain_atlas(), 9
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", type=Path, metavar="DIR", help="compare against existing RGBA files")
-    mode.add_argument("--output", type=Path, metavar="DIR", help="write the three PNG files into DIR")
+    mode.add_argument("--output", type=Path, metavar="DIR", help="write the four PNG files into DIR")
     args = parser.parse_args()
     if args.output is not None:
         args.output.mkdir(parents=True, exist_ok=True)

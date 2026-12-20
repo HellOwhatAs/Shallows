@@ -77,6 +77,9 @@ fn sl_clouds(d: vec3<f32>, air: vec3<f32>, day: f32, dusk: f32, mu: f32) -> vec3
 
 // Full sky pass. Water reflections use a cheaper approximation in sl_environment.
 fn sl_dome(d: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
+    let visibility = 1.0 - max(frame.blindness, 0.81 * frame.darkness);
+    // Below the lowest celestial fade, the gradient and clouds are also absent.
+    if d.y <= -0.037 { return horizon * visibility; }
     let day = sl_day();
     let dusk = sl_sunset();
     let mu = dot(d, frame.sun_direction);
@@ -84,7 +87,7 @@ fn sl_dome(d: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
     let clear_air = 1.0 - frame.rain;
     var col = sl_sky_base(d, day, dusk, mu);
     col = mix(horizon, col, smoothstep(-0.014, 0.105, d.y));
-    if d.y > -0.04 {
+    if clear_air > 0.0 {
         let visible = clear_air * smoothstep(-0.037, 0.007, d.y);
         if frame.sun_direction.y > -0.17 {
             let x = max(0.0, 1.0 - mu);
@@ -110,5 +113,5 @@ fn sl_dome(d: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
         }
     }
     col = sl_clouds(d, col, day, dusk, mu);
-    return col * (1.0 - max(frame.blindness, 0.81 * frame.darkness));
+    return col * visibility;
 }

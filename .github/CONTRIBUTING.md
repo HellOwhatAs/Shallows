@@ -10,7 +10,7 @@ python -m unittest discover -s tests -v
 python build.py
 ```
 
-The builder assembles both language packs in `dist/`. The English manifest at `pack/horizon-shaders.toml` defines option IDs, types, order, ranges and defaults. Keep the pack ID `shallows_031`, existing option IDs and choice indices stable across releases. Translate labels and descriptions in `locales/zh-CN.toml`. Run `python build.py --update-docs` after editing the settings. Each pack includes its own generated settings guide.
+The builder assembles both language packs in `dist/`. The English manifest at `pack/horizon-shaders.toml` defines option IDs, types, order, ranges and defaults. Keep the pack ID `shallows_031`, existing option IDs and choice indices stable across releases. Edit `[[pages]]` to change the display order. Leave the `[[options]]` order intact for existing users. Translate labels and descriptions in `locales/zh-CN.toml`. Run `python build.py --update-docs` after editing the settings. Each pack includes its own generated settings guide.
 
 ## Renderer checks
 
@@ -21,10 +21,10 @@ python -m pip install -r tools/requirements-gpu.txt
 python -m unittest discover -s tests -p "check_*gpu.py" -v
 ```
 
-The tests compile the packed stages and exercise lighting, sky and water with controlled inputs. They use a minimal Horizon interface. Check bindings with the matching Horizon CLI when available, then verify rendering in the client.
+The tests compile the packed stages and exercise lighting, sky, water and rain with controlled inputs. They use a minimal Horizon interface. Check bindings with the matching Horizon CLI when available, then verify rendering in the client.
 
 ```sh
-horizon-shader check dist/Shallows-0.3.41.hshader dist/Shallows-0.3.41-zh-CN.hshader --json
+horizon-shader check dist/*.hshader --json
 ```
 
 For OpenGL backends that reject depth loads, `python build.py --opengl --out dist-gl` builds a variant using a single component of a depth gather. The GPU suite exercises that path on OpenGL and both paths on Vulkan.

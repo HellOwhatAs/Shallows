@@ -75,7 +75,9 @@ fn sl_lighting(p: vec3<f32>, n: vec3<f32>, light: vec2<f32>, glow: f32,
         sun = sl_sun(p, n, light, receiver);
     }
     var shade = 0.0;
-    if sun_shading { shade = sl_shade(n, light, glow); }
+    if sun_shading && frame.sun_direction.y > 0.0 && frame.rain < 1.0 {
+        shade = sl_shade(n, light, glow);
+    }
     return SlLighting(max(shade, 0.50 * sun.occlusion), sun.occlusion, sun.direct);
 }
 

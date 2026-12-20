@@ -115,10 +115,10 @@ def receiver_tests(dev, stages, strength):
     # control, deterministic fog (none) and identical surface colour inputs.
     prefix = PRE
     mat = stages["material"]
-    # Exclude just the water branch (no scene bindings in this compute test).
+    # Exclude the water and rain texture branches (no scene bindings in this compute test).
     mat = (
         mat[: mat.index("    if input.fluid == 1u && sky_sheen")]
-        + mat[mat.index("    let lit = original.rgb") :]
+        + mat[mat.index("    let drop = sl_drop(input);") :].replace("sl_drop(input)", "vec4f(input.albedo.rgb, 0.)")
     )
     ent = stages["entity"]
     src = prefix + mat + "\n" + ent[ent.index("fn entity(") :]

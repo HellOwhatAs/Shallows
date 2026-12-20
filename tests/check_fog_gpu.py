@@ -42,7 +42,7 @@ class SubmergedFog(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         d = cls.d = wgpu.gpu.request_adapter_sync().request_device_sync()
-        gl = d.adapter.info['backend_type'] == 'OpenGL'
+        gl = d.adapter.info['backend_type'] in ('OpenGL', 'OpenGLES')
         _, stages = unpack(next(iter(build.build(opengl=gl).values())))
         entity = stages['entity']
         src = PRE + stages['material'] + entity[entity.index('fn entity('):] + PROBE
@@ -62,14 +62,14 @@ class SubmergedFog(unittest.TestCase):
         cls.bindings = {
             0: {'buffer': cls.buf}, 1: {'buffer': cls.cfg},
             2: cls.depth, 3: d.create_sampler(compare='less'),
-            4: view, 5: smp, 9: view, 10: smp, 11: cls.depth, 12: view,
+            4: view, 5: smp, 9: view, 10: smp, 11: cls.depth, 12: view, 13: view, 14: smp,
         }
 
-    def draw(self, obj=10., exit_at=.5, up=False, vision=0., bend=1., haze=1.):
+    def draw(self, obj=10., exit_at=.5, up=False, vision=0., bend=1., haze=1., sky=None):
         d = self.d
         key = bend, haze
         if key not in self.pipes:
-            constants = dict(dive_reflection=0., wave_scale=0., water_bend=bend, dive_haze=haze)
+            constants = dict(dive_reflection=0., wave_scale=0., water_bend=bend, dive_haze=haze, cloud_amount=0.)
             p = d.create_compute_pipeline(layout='auto', compute={
                 'module': self.mod, 'entry_point': 'probe', 'constants': constants,
             })
@@ -98,7 +98,11 @@ class SubmergedFog(unittest.TestCase):
         # stage's result back as the opaque snapshot for a second, shorter ray.
         wall, entity, _, fog = run(enc)
         np.testing.assert_allclose(wall, entity, atol=1e-5)
-        image = np.tile(entity if up else wall, (3, 3, 1)).astype('f2')
+        sample = entity if up else wall
+        if sky is not None:
+            self.assertEqual(obj, 0.)
+            sample = [sky, sky, sky, 1.]
+        image = np.tile(sample, (3, 3, 1)).astype('f2')
         d.queue.write_texture({'texture': self.color}, image, {'bytes_per_row': 24}, (3, 3, 1))
         c = run(d.create_command_encoder())[2]
         self.assertTrue(np.isfinite(c).all() and (c >= 0.).all() and c[3] <= 1.)
@@ -132,6 +136,30 @@ class SubmergedFog(unittest.TestCase):
             wall, far, fog = self.draw(obj=220., up=up)
             np.testing.assert_allclose(wall, fog, atol=1e-5)
             np.testing.assert_allclose(far, fog, atol=.001)
+
+    def test_overhead_sky_detail(self):
+        # Compare two uniform sky patches through the packed material.
+        # A flat view of the same length provides the fog-only reference.
+        def contrast(d, up, **options):
+            def patch(c):
+                return self.draw(obj=0., exit_at=d, up=up, sky=c, **options)[1]
+            # Keep both inputs above the low-sky restoration floor.
+            return patch(.875) - patch(.25)
+        for bend in (0., 1.):
+            for d in (4., 8., 10., 12., 16., 23., 26., 30., 36., 40.):
+                raw = contrast(d, False, bend=bend)
+                self.assertGreater(raw[2], .1)
+                def smooth(a, b):
+                    t = np.clip((d-a)/(b-a), 0., 1.)
+                    return t*t*(3.-2.*t)
+                keep = 1. - smooth(8., 16.) * smooth(10., 26.)
+                np.testing.assert_allclose(contrast(d, True, bend=bend), raw * keep, atol=2e-5)
+        np.testing.assert_allclose(contrast(40., True, haze=0.), contrast(40., False, haze=0.), atol=2e-5)
+        self.assertGreater(contrast(40., True, vision=1.)[2], .15)
+        _, glow, fog = self.draw(obj=0., exit_at=40., up=True, sky=.125)
+        self.assertGreater(glow[2], fog[2] + .04)
+        _, far, fog = self.draw(obj=0., exit_at=54., up=True, sky=.875)
+        np.testing.assert_allclose(far, fog, atol=1e-5)
 
     def test_lossy_recovery_fades_without_color_spikes(self):
         # The source loses red first. The whole correction must back off

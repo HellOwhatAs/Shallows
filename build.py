@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 PACK = ROOT / "pack"
 MANIFEST = "horizon-shaders.toml"
 ZH_CN = ROOT / "locales" / "zh-CN.toml"
-STAGES = ("sky", "material", "entity")
+STAGES = ("sky", "material", "entity", "weather")
 # Horizon 11cd443, horizon-shader-api/src/manifest.rs.
 SHADOW_LIMITS = {"resolution": (256, 8192), "distance": (32, 512)}
 OVERRIDE = re.compile(r"^override (\w+): (bool|f32) = ([^;]+);", re.MULTILINE)
@@ -78,11 +78,11 @@ def inputs(cfg: dict) -> dict[str, bytes]:
 
 def validate(cfg: dict, files: dict[str, bytes]) -> None:
     require(cfg["api"] == "0.2" and cfg["schema"] == 1, "unexpected shader API")
-    require(bool(re.fullmatch(r"\d+\.\d+\.\d+", cfg["version"])), "invalid version")
+    require(bool(re.fullmatch(r"\d+\.\d+\.\d+(?:-Drops)?", cfg["version"])), "invalid version")
     require(cfg["sky"].get("sun_path_rotation") == -15.0 and "scale" not in cfg["sky"],
             "expected a full-resolution sky with a -15 degree orbit")
     require("reflection" not in cfg, "unexpected planar pass dependency")
-    # This builder only packages the three native raster stages. Never
+    # This builder only packages the declared native raster stages. Never
     # silently discard a newly declared pass, resource or include.
     allowed = {"schema", "id", "name", "version", "api", "authors", "license",
                "description", "shared", "materials", "textures", "frame",

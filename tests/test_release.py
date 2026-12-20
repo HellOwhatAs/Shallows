@@ -18,7 +18,7 @@ class ShallowsRelease(unittest.TestCase):
 
     def test_release_defaults(self):
         opts = build.index(self.cfg["options"])
-        self.assertEqual(len(opts), 21)
+        self.assertEqual(len(opts), 25)
         self.assertNotIn("terrain_mirror", opts)
         self.assertNotIn("reflection", self.cfg)
         self.assertNotIn("post", self.cfg)
@@ -29,12 +29,78 @@ class ShallowsRelease(unittest.TestCase):
                              "dive_reflection": 1.0, "water_bend": 1.0,
                              "map_size": "1536", "map_range": "64", "dive_angle": 62.0,
                              "wave_size": 1.6, "wave_scale": 0.9, "wave_filter": 1.0,
-                             "wave_speed": 1.0, "water_reflect": 1.0}.items():
+                             "wave_speed": 1.0, "water_reflect": 1.0, "rain_ripples": 1.2, "rain_density": 1.5}.items():
             self.assertEqual(opts[key]["default"], default, key)
-        self.assertEqual([len(p["items"]) for p in self.cfg["pages"]], [6, 3, 6, 3, 2, 4, 3])
-        self.assertEqual(build.index(self.cfg["pages"])["lighting"]["items"],
-                         ["sun_shading", "cast_shadows", "direct_sun",
-                          "map_size", "map_range", "ore_glow"])
+
+    def test_menu_and_saved_settings(self):
+        # The order of controls on screen is independent of the persisted slots.
+        saved = [
+            "cloud_amount", "cloud_thickness", "cloud_speed",
+            "sun_shading", "cast_shadows", "map_size", "map_range",
+            "sky_sheen", "screen_reflection", "water_reflect", "water_bend", "water_opacity",
+            "wave_scale", "wave_size", "wave_speed", "wave_filter",
+            "dive_haze", "dive_reflection", "dive_angle", "ore_glow", "direct_sun",
+            "rain_ripples", "rain_density", "ground_drops", "drop_glint",
+        ]
+        self.assertEqual([o["id"] for o in self.cfg["options"]], saved)
+        groups = {
+            "surface": ["sky_sheen", "water_bend", "water_opacity", "water_reflect", "screen_reflection"],
+            "dive": ["dive_haze", "dive_angle", "dive_reflection"],
+            "waves": ["wave_scale", "wave_size", "wave_speed", "wave_filter"],
+            "rain": ["rain_ripples", "rain_density", "ground_drops", "drop_glint"],
+            "sky": ["cloud_amount", "cloud_thickness", "cloud_speed"],
+            "lighting": ["cast_shadows", "direct_sun", "map_size", "map_range", "sun_shading", "ore_glow"],
+        }
+        home, *pages = self.cfg["pages"]
+        self.assertEqual((home["id"], home["columns"]), ("main", 2))
+        self.assertEqual(home["items"], ["page:" + key for key in groups])
+        self.assertEqual({p["id"]: p["items"] for p in pages}, groups)
+        self.assertTrue(all(p["columns"] == 1 for p in pages))
+
+    def test_rain_control_and_texture(self):
+        # Saved setting indices up to and including Direct Sunlight must not move.
+        slider = self.cfg["options"][21]
+        self.assertEqual(slider["id"], "rain_ripples")
+        self.assertEqual([slider[k] for k in ("min", "default", "max", "step")], [0, 1.2, 2, .05])
+        density = self.cfg["options"][22]
+        self.assertEqual(density["id"], "rain_density")
+        self.assertEqual([density[k] for k in ("min", "default", "max", "step")], [.5, 1.5, 2, .5])
+        self.assertEqual(build.index(self.cfg["pages"])["rain"]["items"][:2],
+                         ["rain_ripples", "rain_density"])
+        rain = build.index(self.cfg["textures"])["sl_rain_map"]
+        self.assertEqual([rain[k] for k in ("file", "filter", "wrap")], ["rain.png", "linear", "clamp"])
+        image = self.files[rain["file"]]
+        # PNG IHDR. Alpha stores the rank-biased second moment of crest arrival.
+        self.assertEqual(image[16:26], (8 * 162).to_bytes(4, "big") + (8 * 162 + 8).to_bytes(4, "big") + bytes((8, 6)))
+
+    def test_air_side_ripples_use_only_reflection_and_transmission(self):
+        top = self.files["surface.wgsl"].decode().split("fn sl_surface(")[1]
+        self.assertIn("waves.specular += rain", top)
+        self.assertIn("waves.bend += 0.85 * rain", top)
+        self.assertNotIn("sl_rain_gloss(", top)
+        self.assertNotIn("sl_sky_base(", top)
+        self.assertIn("sl_rain_gloss(rain)", self.files["underwater.wgsl"].decode())
+        self.assertEqual(self.cfg["weather"]["file"], "weather.wgsl")
+        self.assertNotIn(b"textureSample", self.files["weather.wgsl"])
+
+    def test_rain_range_guard_precedes_sampling(self):
+        slope = self.files["water.wgsl"].decode().split("fn sl_rain_slope(")[1].split("fn sl_rain_gloss(")[0]
+        early, rest = slope.split("return vec2<f32>(0.0);", 1)
+        self.assertIn("dist >= 8.0", early)
+        self.assertNotRegex(early, r"texture|sl_rain_|sl_contact")
+        self.assertIn("smoothstep(6.0, 8.0, dist)", rest)
+        self.assertIn("sl_rain_layer(", rest)
+
+    def test_fixed_window_and_sky_only_scattering(self):
+        dive = self.files["underwater.wgsl"].decode()
+        view = dive.split("fn sl_underside(")[1]
+        self.assertIn("let limit = cos(radians(dive_angle));", view)
+        self.assertIn("let k = (cosine * cosine - limit * limit) / (1.0 - limit * limit);", view)
+        self.assertEqual(dive.count("sl_sky_through_water("), 2)
+        scatter, straight = dive.split("fn sl_sky_through_water(")[1].split("fn sl_straight(")
+        self.assertNotRegex(scatter, r"texture|sl_(?:depth|scene|dome|clouds)\(")
+        block = straight.split("if z <= 0.0 {")[1].split("}")[0]
+        self.assertIn("sl_sky_through_water(", block)
 
     def test_ore_sprites_and_control(self):
         self.assertEqual(self.cfg["options"][19]["id"], "ore_glow")
@@ -47,18 +113,37 @@ class ShallowsRelease(unittest.TestCase):
         for host in ("", "deepslate_"):
             for ore in ("coal", "diamond", "iron", "gold", "copper", "emerald", "lapis", "redstone"):
                 expected[f"block/{host}{ore}_ore"] = {"coal": 2, "iron": 1, "copper": 1}.get(ore, 5)
-        pairs = [(sprite, group["id"]) for group in self.cfg["materials"]
+        pairs = [(sprite, group["id"]) for group in self.cfg["materials"] if group["id"] <= 5
                  for sprite in group["sprites"]]
         self.assertCountEqual(pairs, expected.items())
         m = self.files["material.wgsl"].decode()
         self.assertIn("if !ore_glow || input.material == 0u", m)
-        self.assertIn("sl_ore(original.rgb, input)", m)
-        self.assertIn("sl_ore(sunlit, input)", m)
+        self.assertIn("sl_ore(original.rgb, input.albedo.rgb, input)", m)
+        self.assertIn("sl_ore(sunlit, drop.rgb, input)", m)
 
     def test_no_plant_material_path(self):
         self.assertNotIn("foliage_light", build.index(self.cfg["options"]))
         self.assertNotIn("sl_translucency", self.material)
-        self.assertEqual([m["id"] for m in self.cfg["materials"]], [1, 2, 3, 4, 5])
+
+    def test_ground_rain_is_independent_of_sprite(self):
+        # Only the five existing ore glow groups need sprite IDs.
+        self.assertEqual([m["id"] for m in self.cfg["materials"]], list(range(1, 6)))
+        drops = self.files["drops.wgsl"].decode()
+        self.assertNotRegex(drops, r"input[.](?:material|tags|emission)\b")
+        self.assertIn("let slope = sl_rain_slope(xz, dist, p, input.light.y);", drops)
+
+    def test_ground_resources(self):
+        ids = ["ground_drops", "drop_glint"]
+        self.assertEqual(build.index(self.cfg["pages"])["rain"]["items"][-2:], ids)
+        self.assertEqual([o["id"] for o in self.cfg["options"][23:]], ids)
+        drops = self.files["drops.wgsl"].decode()
+        self.assertNotRegex(drops, r"opaque_(color|depth)|sl_(scene|depth|trace|environment)\(")
+        self.assertLess(drops.index("dot(p,p)"), drops.index("sl_rain_slope("))
+        self.assertLess(drops.index("sl_rain_slope("), drops.index("block_texture("))
+        self.assertEqual(drops.count("block_texture("), 1)
+        self.assertLess(drops.index("if strength > 0.0"), drops.index("block_texture("))
+        self.assertLess(drops.index("block_texture("), drops.index("if drop_glint"))
+        self.assertEqual(len(self.cfg["textures"]), 4)
 
     def test_ore_edge_emission(self):
         src = self.files["material.wgsl"].decode().split("fn sl_ore(")[1].split("fn material(")[0]
@@ -109,7 +194,7 @@ class ShallowsRelease(unittest.TestCase):
         self.assertEqual(target.count("sl_depth("), 1)
         self.assertNotIn("sl_scene(", target)
         self.assertIn("if all(px == center) || z <= 0.0", target)
-        self.assertIn("return sl_straight(px, z, size, dist);", target)
+        self.assertIn("return sl_straight(px, z, size, dist, depth_to_top);", target)
         self.assertIn("let hit = sl_relative(sl_center(px, size), z);", target)
         self.assertIn("let n = -input.normal;", target)
         self.assertIn("let corrected = sl_pixel(mix(input.screen, sl_center(px, size), scale), size);", target)
@@ -118,14 +203,14 @@ class ShallowsRelease(unittest.TestCase):
         # new read. Either branch can reject a submerged sample, using
         # one last centre read. Only the selected colour is loaded.
         same, moved = rest.split("let depth = sl_depth(corrected);")
-        fallback = "return sl_straight(center, sl_depth(center), size, dist);"
+        fallback = "return sl_straight(center, sl_depth(center), size, dist, depth_to_top);"
         for branch in (same, moved):
             self.assertEqual(branch.count("sl_depth("), 1)
             self.assertIn(fallback, branch)
             self.assertEqual(branch.count("sl_scene("), 1)
         self.assertIn("if gap >= 0.0 { return sl_exit_fog(sl_scene(px), hit, dist); }", same)
         self.assertIn("if depth <= 0.0 || all(corrected == center)", moved)
-        self.assertIn("return sl_straight(corrected, depth, size, dist);", moved)
+        self.assertIn("return sl_straight(corrected, depth, size, dist, depth_to_top);", moved)
         self.assertIn("let source = sl_relative(sl_center(corrected, size), depth);", moved)
         self.assertIn("if dot(source - p, n) < 0.0 { " + fallback + " }", " ".join(moved.split()))
         self.assertIn("return sl_exit_fog(sl_scene(corrected), source, dist);", moved)
@@ -137,10 +222,6 @@ class ShallowsRelease(unittest.TestCase):
         self.assertNotIn("sl_underside(", self.files["surface.wgsl"].decode())
 
     def test_dive_modes(self):
-        pages = build.index(self.cfg["pages"])
-        self.assertEqual(pages["dive"]["items"], ["dive_haze", "dive_angle", "dive_reflection"])
-        self.assertEqual(pages["reflection"]["items"], ["water_reflect", "screen_reflection"])
-        self.assertEqual(pages["surface"]["items"], ["sky_sheen", "water_bend", "water_opacity"])
         code = self.files["underwater.wgsl"].decode()
         for key in ("dive_ssr", "dive_depth", "screen_reflection"):
             self.assertNotIn(key, code)
@@ -162,6 +243,7 @@ class ShallowsRelease(unittest.TestCase):
     def test_shortcuts(self):
         above = self.files["surface.wgsl"].decode().split("fn sl_surface(")[1]
         self.assertLess(above.index("if nearby.a < 1.0"), above.index("sl_environment("))
+        self.assertLess(above.index("if reflection_enabled || bend"), above.index("sl_slopes("))
         entry = self.files["material.wgsl"].decode().split("fn material(")[1]
         self.assertLess(entry.index("sl_surface("), entry.index("sl_sunlit("))
         self.assertIn("return Surface(sl_underside(input, body))", entry)
@@ -345,7 +427,13 @@ class ShallowsRelease(unittest.TestCase):
         self.assertIn("dist, pixel, pixel).bend", self.material)
         self.assertIn("select(footprint, pixel, bend), footprint", self.material)
         self.assertIn("select(pixel, SL_REFLECTION_WIDTH * pixel, water_reflect > 0.0)", self.material)
-        self.assertEqual(water.count("textureSampleLevel("), 6)
+        # Six original samples and one tap per active rain layer.
+        self.assertEqual(water.count("textureSampleLevel(sl_field,") +
+                         water.count("textureSampleLevel(sl_wave_mip,"), 6)
+        self.assertEqual(water.count("textureSampleLevel(sl_rain_map,"), 1)
+        self.assertEqual(water.count("sl_rain_tile("), 2)  # definition + layer body
+        self.assertEqual(water.count("sl_rain_layer("), 5)  # definition + at most four layers
+        self.assertEqual(self.material.count("sl_rain_slope("), 4)  # definition + above + below + ground
 
     def test_reflection_filter_widths(self):
         constants = dict(re.findall(r"const (SL_\w+) = ([0-9.]+);", self.material))
@@ -443,7 +531,8 @@ class ShallowsRelease(unittest.TestCase):
         self.assertIn("if light.y <= 0.0 { return SlLighting(0.0, 0.0, 0.0); }", sun)
         self.assertNotIn("eye_light", sun)
         self.assertNotIn("1.35 * lit", sun)
-        self.assertIn("input.albedo.rgb * input.shaded_tint.rgb", self.material)
+        self.assertIn("drop.rgb * input.shaded_tint.rgb", self.material)
+        self.assertIn("let still = vec4<f32>(input.albedo.rgb, 0.0)", self.material)
         # No extra terrain look buffers on low-end hardware.
         self.assertNotRegex(self.material, r"input[.](?:tint|ao|face|shade)\b")
         self.assertIn("!input.translucent && input.fluid == 0u", self.material)

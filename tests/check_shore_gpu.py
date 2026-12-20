@@ -98,7 +98,7 @@ class Shore(unittest.TestCase):
             })
             bindings = group(water, {
                 0: {"buffer": cls.out}, 1: {"buffer": cls.cfg}, 2: z, 3: d.create_sampler(compare="less"),
-                4: c, 5: smp, 9: c, 10: smp, 11: z, 12: c,
+                4: c, 5: smp, 9: c, 10: smp, 11: z, 12: c, 13: c, 14: smp,
             })
             cls.passes[bend] = water, bindings
 

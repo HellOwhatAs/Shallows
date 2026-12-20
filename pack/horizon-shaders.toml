@@ -1,11 +1,11 @@
 schema = 1
 id = "shallows_031"
-name = "Shallows 0.3.41"
-version = "0.3.41"
+name = "Shallows 0.3.51"
+version = "0.3.51"
 api = "0.2"
 authors = ["HellOwhatAs"]
 license = "MIT"
-description = "Natural water, a weather-sensitive sky and real-time shadows for Horizon."
+description = "Natural water, rain ripples on blocks and water, moving clouds and real-time shadows for Horizon."
 
 shared = ["air.wgsl"]
 
@@ -57,6 +57,12 @@ file = "extent.png"
 filter = "linear"
 wrap = "repeat"
 
+[[textures]]
+id = "sl_rain_map"
+file = "rain.png"
+filter = "linear"
+wrap = "clamp"
+
 [frame]
 fog = "pack"
 
@@ -70,13 +76,16 @@ sun = false
 moon = false
 stars = false
 
+[weather]
+file = "weather.wgsl"
+
 [entity]
 file = "entity.wgsl"
 files = ["fog.wgsl", "sun.wgsl"]
 name = "Shallows entities"
 
 [material]
-files = ["fog.wgsl", "sun.wgsl", "water.wgsl", "surface.wgsl", "underwater.wgsl"]
+files = ["fog.wgsl", "sun.wgsl", "water.wgsl", "surface.wgsl", "underwater.wgsl", "drops.wgsl"]
 file = "material.wgsl"
 name = "Shallows"
 
@@ -89,55 +98,55 @@ distance_option = "map_range"
 
 [[pages]]
 id = "main"
-name = "General"
-description = "Choose a category. Water & Refraction controls water on both sides of the surface. Each side has its own reflection settings."
+name = "Shallows Settings"
+description = "Choose a category. Find the water switch under Water & Reflections and rain on blocks under Rain Ripples."
+columns = 2
+items = ["page:surface", "page:dive", "page:waves", "page:rain", "page:sky", "page:lighting"]
+
+[[pages]]
+id = "surface"
+name = "Water & Reflections"
+description = "Natural Water enables water effects on both sides. Adjust refraction here and underwater visibility on the Underwater View page."
 columns = 1
-items = ["page:sky", "page:lighting", "page:surface", "page:reflection", "page:waves", "page:dive"]
+items = ["sky_sheen", "water_bend", "water_opacity", "water_reflect", "screen_reflection"]
+
+[[pages]]
+id = "dive"
+name = "Underwater View"
+description = "Adjust underwater visibility, the view of the sky and reflections on the underside of the water."
+columns = 1
+items = ["dive_haze", "dive_angle", "dive_reflection"]
+
+[[pages]]
+id = "waves"
+name = "Water Waves"
+description = "Adjust the waves visible in any weather. Rain impacts have their own controls under Rain Ripples."
+columns = 1
+items = ["wave_scale", "wave_size", "wave_speed", "wave_filter"]
+
+[[pages]]
+id = "rain"
+name = "Rain Ripples"
+description = "Strength and density apply to water and blocks. The two switches below affect blocks only."
+columns = 1
+items = ["rain_ripples", "rain_density", "ground_drops", "drop_glint"]
 
 [[pages]]
 id = "sky"
-name = "Sky & Weather"
-description = "Clouds change with the weather in both the sky and its reflection."
+name = "Clouds"
+description = "Clouds change with the weather. These controls also shape the clouds reflected on water."
 columns = 1
 items = ["cloud_amount", "cloud_thickness", "cloud_speed"]
 
 [[pages]]
 id = "lighting"
 name = "Lighting & Shadows"
-description = "Enable Real-Time Shadows for direct sunlight. Directional Shading and Glowing Ores work independently."
+description = "Direct sunlight and shadow quality depend on Real-Time Shadows. Directional Shading and Glowing Ores work independently."
 columns = 1
-items = ["sun_shading", "cast_shadows", "direct_sun", "map_size", "map_range", "ore_glow"]
-
-[[pages]]
-id = "surface"
-name = "Water & Refraction"
-description = "Natural Water toggles all water effects. Refraction works on both sides. Absorption affects how deep you can see from above."
-columns = 1
-items = ["sky_sheen", "water_bend", "water_opacity"]
-
-[[pages]]
-id = "reflection"
-name = "Surface Reflections"
-description = "These settings apply above water. Use Underwater View to adjust reflections when diving."
-columns = 1
-items = ["water_reflect", "screen_reflection"]
-
-[[pages]]
-id = "waves"
-name = "Waves & Filtering"
-description = "Waves affect both sides of the surface. Increase Wave Filtering if open water shimmers as you move."
-columns = 1
-items = ["wave_scale", "wave_size", "wave_speed", "wave_filter"]
-
-[[pages]]
-id = "dive"
-name = "Underwater View"
-description = "Adjust visibility, the view overhead and riverbed reflections. Set shoreline distortion under Water & Refraction."
-columns = 1
-items = ["dive_haze", "dive_angle", "dive_reflection"]
+items = ["cast_shadows", "direct_sun", "map_size", "map_range", "sun_shading", "ore_glow"]
 
 # The page hierarchy defines display order. Keep option indices stable.
-# Sky & weather
+# Clouds
 
 [[options]]
 id = "cloud_amount"
@@ -174,7 +183,7 @@ default = 1.00
 [[options]]
 id = "sun_shading"
 name = "Directional Shading"
-description = "Darkens shaded terrain and entities using orientation, skylight and block light. Works even with Real-Time Shadows off."
+description = "Darkens shaded terrain and entities during daylight. Works independently of Real-Time Shadows."
 type = "bool"
 default = true
 
@@ -206,21 +215,21 @@ default = "64"
 [[options]]
 id = "sky_sheen"
 name = "Natural Water"
-description = "Toggles waves, absorption, refraction, reflections and underwater fog. Turn off for vanilla water and fog with custom lighting."
+description = "Enables water waves, rain on water, absorption, refraction, reflections and underwater fog. Rain on blocks stays independent."
 type = "bool"
 default = true
 
 [[options]]
 id = "screen_reflection"
 name = "Shore Reflections (SSR)"
-description = "Requires Natural Water and Reflection Strength above 0. Reflects on-screen scenery. Waves, sky and highlights remain when off."
+description = "Requires Natural Water and a positive surface reflection strength. Turn off to skip tracing on-screen terrain and keep sky reflections."
 type = "bool"
 default = true
 
 [[options]]
 id = "water_reflect"
-name = "Reflection Strength"
-description = "At 1.00, sky and shore reflections follow the Fresnel equations. At 0, reflections stop. Absorption and refraction remain."
+name = "Surface Reflection Strength"
+description = "Controls reflections seen from above. Set to 0 to skip sky, sun, moon and shore reflections while keeping absorption and refraction."
 type = "float"
 min = 0.00
 max = 1.30
@@ -240,7 +249,7 @@ default = 1.00
 [[options]]
 id = "water_opacity"
 name = "Water Absorption"
-description = "Controls absorption through open water and exposed water sheets. Underwater Fog controls visibility when diving."
+description = "Higher values make the bottom harder to see from above. For visibility while diving, adjust Underwater Fog."
 type = "float"
 min = 0.30
 max = 0.90
@@ -252,7 +261,7 @@ default = 0.54
 [[options]]
 id = "wave_scale"
 name = "Wave Strength"
-description = "Controls ripples above and below water. At 0, the waves disappear, but refraction can still bend the view from below."
+description = "Controls the height of ordinary waves. At 0, rain ripples and underwater refraction can still distort the view."
 type = "float"
 min = 0.00
 max = 1.50
@@ -261,8 +270,8 @@ default = 0.90
 
 [[options]]
 id = "wave_size"
-name = "Wave Size"
-description = "Higher values space wave crests farther apart."
+name = "Wave Spacing"
+description = "Higher values move wave crests farther apart. Rain ripples keep their size."
 type = "float"
 min = 0.60
 max = 3.00
@@ -272,7 +281,7 @@ default = 1.60
 [[options]]
 id = "wave_speed"
 name = "Wave Speed"
-description = "Set to 0 to freeze the waves. Reflections still respond to your viewing angle and changes in lighting."
+description = "Set to 0 to freeze ordinary waves. Rain ripples continue to spread."
 type = "float"
 min = 0.00
 max = 2.00
@@ -294,7 +303,7 @@ default = 1.00
 [[options]]
 id = "dive_haze"
 name = "Underwater Fog"
-description = "Controls fog along the underwater part of the view. At 0, a slight tint and a fade in the distance remain."
+description = "Controls underwater fog and loss of sky detail on long paths. At 0, a slight tint and the far fade remain."
 type = "float"
 min = 0.00
 max = 2.00
@@ -314,7 +323,7 @@ default = 1.00
 [[options]]
 id = "dive_angle"
 name = "Window Half-Angle (°)"
-description = "Measured from straight up. Wider angles reveal more shore, change refraction and shift where reflections begin. Default is 62°."
+description = "Measured from straight up. This angle stays fixed as you dive. Wider angles reveal more shore and affect refraction. Default is 62°."
 type = "float"
 min = 45.00
 max = 72.00
@@ -338,3 +347,37 @@ min = 0.0
 max = 3.0
 step = 0.10
 default = 1.50
+
+[[options]]
+id = "rain_ripples"
+name = "Ripple Strength"
+description = "Applies to water and blocks. Ripples fade between 6 and 8 blocks. Set to 0 to disable both without hiding falling rain."
+type = "float"
+min = 0.00
+max = 2.00
+step = 0.05
+default = 1.20
+
+[[options]]
+id = "rain_density"
+name = "Ripple Density"
+description = "Sets the number of impacts on water and blocks. Higher values require more samples. Falling rain stays the same."
+type = "float"
+min = 0.50
+max = 2.00
+step = 0.50
+default = 1.50
+
+[[options]]
+id = "ground_drops"
+name = "Raindrops on Blocks"
+description = "Adds impacts and spreading ripples to exposed block tops. Turn off to keep ripples only on natural water."
+type = "bool"
+default = true
+
+[[options]]
+id = "drop_glint"
+name = "Block Ripple Highlights"
+description = "Requires Raindrops on Blocks. Turn off to keep only the brief texture distortion on blocks."
+type = "bool"
+default = true
