@@ -1,5 +1,7 @@
 # Shallows 0.3.51 settings
 
+**English** · [简体中文](SETTINGS.zh-CN.md)
+
 Choose a category. Find the water switch under Water & Reflections and rain on blocks under Rain Ripples.
 
 ## Water & Reflections

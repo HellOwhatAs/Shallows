@@ -205,6 +205,15 @@ def settings(cfg: dict, chinese: bool) -> str:
     return "\n".join(lines)
 
 
+def repository_guide(guide: str, chinese: bool) -> str:
+    # The companion page is available on GitHub only. Leave the standalone
+    # guide inside each .hshader free of links to files it doesn't contain.
+    languages = ("[English](SETTINGS.md) · **简体中文**" if chinese else
+                 "**English** · [简体中文](SETTINGS.zh-CN.md)")
+    heading, _, body = guide.partition("\n\n")
+    return f"{heading}\n\n{languages}\n\n{body}"
+
+
 def archive(files: dict[str, bytes]) -> bytes:
     buf = BytesIO()
     with ZipFile(buf, "w") as out:
@@ -238,10 +247,11 @@ def build(update_docs: bool = False, *, opengl: bool = False) -> dict[str, bytes
     packages = {}
     for suffix, source in (("", text), ("-zh-CN", localize(text, translations))):
         guide = settings(tomllib.loads(source), chinese=bool(suffix))
+        page = repository_guide(guide, chinese=bool(suffix))
         path = ROOT / "docs" / ("SETTINGS.zh-CN.md" if suffix else "SETTINGS.md")
         if update_docs:
-            path.write_text(guide, encoding="utf-8", newline="\n")
-        require(path.read_text(encoding="utf-8") == guide, "run python build.py --update-docs")
+            path.write_text(page, encoding="utf-8", newline="\n")
+        require(path.read_text(encoding="utf-8") == page, "run python build.py --update-docs")
         backend = "-OpenGL" if opengl else ""
         filename = f"Shallows-{cfg['version']}{backend}{suffix}.hshader"
         packages[filename] = archive({**data, MANIFEST: source.encode(), "README.md": guide.encode()})
