@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  A lightweight native shader pack for <a href="https://playhorizon.dev/">Horizon</a> that keeps the original textures and biome colors.
+  A lightweight shader for <a href="https://playhorizon.dev/">Horizon</a>, designed around natural lighting, expressive water, and a faithful vanilla aesthetic.
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
   <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="Small fish and strands of kelp in front of a distant ocean monument"></a>
 </p>
 
-**[Download Shallows 0.3.51](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51.hshader)** for Horizon `11cd443`
+**[Download Shallows 0.3.52](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.52/Shallows-0.3.52.hshader)** for Horizon `11cd443`
 
 <details>
 <summary>Installation and upgrades</summary>
@@ -37,7 +37,7 @@
 2. Remove any older copy of Shallows. Keep just one language pack. Both editions share your settings.
 3. Start Horizon and select **Shallows** in the video settings.
 
-This version uses Shader API `0.2`. If you're upgrading, see [what changed in 0.3.51](releases/v0.3.51.md).
+This version uses Shader API `0.2`. If you're upgrading, see [what changed in 0.3.52](releases/v0.3.52.md).
 
 </details>
 

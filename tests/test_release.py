@@ -307,8 +307,8 @@ class ShallowsRelease(unittest.TestCase):
         packs = build.build()
         base = f"Shallows-{self.cfg['version']}"
         self.assertEqual(set(packs), {base + ".hshader", base + "-zh-CN.hshader"})
-        self.assertEqual(self.cfg["id"], "shallows_031")
-        self.assertEqual(self.cfg["name"], f"Shallows {self.cfg['version']}")
+        self.assertEqual(self.cfg["id"], "shallows")
+        self.assertEqual(self.cfg["name"], "Shallows")
         self.assertEqual(self.cfg["license"], "MIT")
         zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
         for filename, content in packs.items():

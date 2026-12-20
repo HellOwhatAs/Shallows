@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://playhorizon.dev/">Horizon</a> 轻量原生光影，保留原版色彩。
+  一款以自然光照、细腻水体与原版美学为设计理念的 <a href="https://playhorizon.dev/">Horizon</a> 轻量光影。
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
   <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="小鱼游过海带丛，远处的海底神殿隐入深蓝水色"></a>
 </p>
 
-**[下载 0.3.51 中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51-zh-CN.hshader)**　适用于 Horizon `11cd443`
+**[下载 0.3.52 中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.52/Shallows-0.3.52-zh-CN.hshader)**　适用于 Horizon `11cd443`
 
 <details>
 <summary>安装与升级</summary>
@@ -37,7 +37,7 @@
 2. 移出旧版 Shallows，只保留一个语言包。中英文包共用设置。
 3. 启动游戏，在视频设置里选择 **Shallows**。
 
-本版使用 Shader API `0.2`。从旧版升级时，可以查看 [0.3.51 更新说明](releases/v0.3.51.md#简体中文)。
+本版使用 Shader API `0.2`。从旧版升级时，可以查看 [0.3.52 更新说明](releases/v0.3.52.md#简体中文)。
 
 </details>
 

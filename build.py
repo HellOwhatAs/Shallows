@@ -188,7 +188,7 @@ def settings(cfg: dict, chinese: bool) -> str:
     title = "设置" if chinese else "settings"
     header = ("| 选项 | 默认 | 可选值或范围 | 作用 |" if chinese else
               "| Setting | Default | Options or range | Effect |")
-    lines = [f"# {cfg['name']} {title}", "", cfg["pages"][0]["description"], ""]
+    lines = [f"# {cfg['name']} {cfg['version']} {title}", "", cfg["pages"][0]["description"], ""]
     for group in cfg["pages"][1:]:
         lines.extend(["## " + group["name"], "", group["description"], "",
                       header, "|---|---|---|---|"])

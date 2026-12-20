@@ -1,4 +1,4 @@
-# Shallows 0.3.51 settings
+# Shallows 0.3.52 settings
 
 **English** · [简体中文](SETTINGS.zh-CN.md)
 

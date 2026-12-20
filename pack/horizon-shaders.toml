@@ -1,11 +1,11 @@
 schema = 1
-id = "shallows_031"
-name = "Shallows 0.3.51"
-version = "0.3.51"
+id = "shallows"
+name = "Shallows"
+version = "0.3.52"
 api = "0.2"
 authors = ["HellOwhatAs"]
 license = "MIT"
-description = "Natural water, rain ripples on blocks and water, moving clouds and real-time shadows for Horizon."
+description = "A lightweight shader for Horizon, designed around natural lighting, expressive water, and a faithful vanilla aesthetic."
 
 shared = ["air.wgsl"]
 

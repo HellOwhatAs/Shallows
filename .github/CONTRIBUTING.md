@@ -13,7 +13,7 @@ Choose one of the two language packs in `dist/`. If an OpenGL driver rejects dep
 
 ## Edit settings and translations
 
-1. Edit [the manifest](../pack/horizon-shaders.toml). Use `[[pages]]` to rearrange the menu. Preserve the pack ID `shallows_031`, option IDs, `[[options]]` order and choice indices so saved settings still load.
+1. Edit [the manifest](../pack/horizon-shaders.toml). Use `[[pages]]` to rearrange the menu. Preserve the pack ID `shallows`, option IDs, `[[options]]` order and choice indices so saved settings still load.
 2. Update [the Chinese labels and descriptions](../locales/zh-CN.toml).
 3. Run `python build.py --update-docs` and commit both generated guides in `docs/`. The language switch appears only on GitHub. Each pack still includes its own standalone guide.
 
@@ -37,8 +37,8 @@ python tools/generate_textures.py --check pack
 
 ## Publish a release
 
-1. Update the manifest name and version, regenerate the guides and refresh the download links in both READMEs. Keep language links together and put each download in its own language section.
+1. Update the manifest version, regenerate the guides and refresh the download links in both READMEs. Keep language links together and put each download in its own language section.
 2. Write bilingual notes in `releases/vX.Y.Z.md` covering changes since the previous release. Pin any image URLs to the release tag.
-3. Test both editions on the target Horizon build, including switching languages and loading older settings.
+3. Check each release file with the registry’s [pinned checker](https://github.com/horizon-rust/horizon-mods#submit) using `cargo horizon-mod check <file.hshader> --kind shader --json`. Test both editions in the target client, including language switching.
 4. Trigger publication once. Push a matching version tag or push a commit to `main` with the exact subject `Release Shallows vX.Y.Z`. Other commits to `main` and pull requests run checks only.
 5. Check the [Actions run](https://github.com/HellOwhatAs/Shallows/actions). The workflow tests the build, publishes both packs and `SHA256SUMS`, then downloads and verifies all three files.
