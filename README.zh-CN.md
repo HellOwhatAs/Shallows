@@ -8,7 +8,25 @@
   <a href="https://playhorizon.dev/">Horizon</a> 轻量原生光影，保留原版色彩。
 </p>
 
-![丛林倒映在水湾里，近岸浅水下能看清海草和砂砾](docs/screenshots/shallows.webp)
+<p align="center">
+  <a href="docs/screenshots/shallows.webp"><img width="49%" src="docs/screenshots/shallows.webp" alt="丛林倒映在水湾里，近岸浅水下能看清海草和砂砾"></a>
+  <a href="docs/screenshots/from-below.webp"><img width="49%" src="docs/screenshots/from-below.webp" alt="从海带丛中仰望水面上方的树和云"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/sunlit-beach.webp"><img width="49%" src="docs/screenshots/sunlit-beach.webp" alt="甘蔗和枯灌木在阳光下的沙滩上投下影子"></a>
+  <a href="docs/screenshots/seagrass.webp"><img width="49%" src="docs/screenshots/seagrass.webp" alt="海草长在浅滩的沙床上，头顶的水面倒映着水底的景物"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/village-rain.webp"><img width="49%" src="docs/screenshots/village-rain.webp" alt="雨中的村庄农田，作物之间的水渠和近处原木顶面泛起涟漪"></a>
+  <a href="docs/screenshots/kelp-forest.webp"><img width="49%" src="docs/screenshots/kelp-forest.webp" alt="阳光照进海带林，海带的影子落在沙地上，远处的植株渐渐隐入水色"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/evening-shore.webp"><img width="49%" src="docs/screenshots/evening-shore.webp" alt="沙岸尽头的落日，水面映着粉橘色的云霞"></a>
+  <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="小鱼游过海带丛，远处的海底神殿隐入深蓝水色"></a>
+</p>
 
 **[下载 0.3.51 中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51-zh-CN.hshader)**　适用于 Horizon `11cd443`
 
@@ -22,28 +40,6 @@
 本版使用 Shader API `0.2`。从旧版升级时，可以查看 [0.3.51 更新说明](releases/v0.3.51.md#简体中文)。
 
 </details>
-
-## 实机画面
-
-**晴天与雨天**<br>
-甘蔗的影子随着太阳慢慢移动。雨点落在田边的原木上，连年轮都会随涟漪轻轻扭动。
-
-<p align="center">
-  <a href="docs/screenshots/sunlit-beach.webp"><img width="49%" src="docs/screenshots/sunlit-beach.webp" alt="甘蔗和枯灌木在阳光下的沙滩上投下影子"></a>
-  <a href="docs/screenshots/village-rain.webp"><img width="49%" src="docs/screenshots/village-rain.webp" alt="雨中的村庄农田，作物之间的水渠和近处原木顶面泛起涟漪"></a>
-</p>
-
-**从浅水到深海**<br>
-在浅水里仰望，波纹间还能看清岸上的树。潜得越深，天光越淡，海底神殿的灯光越显眼。
-
-<p align="center">
-  <a href="docs/screenshots/from-below.webp"><img width="51.5%" src="docs/screenshots/from-below.webp" alt="从海带丛中仰望水面上方的树和云"></a>
-  <a href="docs/screenshots/ocean-monument.webp"><img width="46.4%" src="docs/screenshots/ocean-monument.webp" alt="小鱼游过海带丛，远处的海底神殿隐入深蓝水色"></a>
-</p>
-
-**岸边晚霞**
-
-![沙岸尽头的落日，水面映着粉橘色的云霞](docs/screenshots/evening-shore.webp)
 
 ## 设置与帮助
 

@@ -8,7 +8,25 @@
   A lightweight native shader pack for <a href="https://playhorizon.dev/">Horizon</a> that keeps the original textures and biome colors.
 </p>
 
-![Jungle trees reflected in a clear inlet, with seagrass visible through the shallows](docs/screenshots/shallows.webp)
+<p align="center">
+  <a href="docs/screenshots/shallows.webp"><img width="49%" src="docs/screenshots/shallows.webp" alt="Jungle trees reflected in a clear inlet, with seagrass visible through the shallows"></a>
+  <a href="docs/screenshots/from-below.webp"><img width="49%" src="docs/screenshots/from-below.webp" alt="Looking up through the water at a tree and clouds above the kelp"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/sunlit-beach.webp"><img width="49%" src="docs/screenshots/sunlit-beach.webp" alt="Sugar cane and a dead bush casting shadows on a sunlit beach"></a>
+  <a href="docs/screenshots/seagrass.webp"><img width="49%" src="docs/screenshots/seagrass.webp" alt="Seagrass growing on a sandy bed, reflected in the rippling surface above"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/village-rain.webp"><img width="49%" src="docs/screenshots/village-rain.webp" alt="Rain falling on a village farm with ripples on the log border and water between rows of crops"></a>
+  <a href="docs/screenshots/kelp-forest.webp"><img width="49%" src="docs/screenshots/kelp-forest.webp" alt="Kelp casts long shadows across the sand and fades into blue water in the distance"></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/evening-shore.webp"><img width="49%" src="docs/screenshots/evening-shore.webp" alt="A low sun over a sandy shoreline, with peach clouds reflected in the water"></a>
+  <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="Small fish and strands of kelp in front of a distant ocean monument"></a>
+</p>
 
 **[Download Shallows 0.3.51](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.51/Shallows-0.3.51.hshader)** for Horizon `11cd443`
 
@@ -22,28 +40,6 @@
 This version uses Shader API `0.2`. If you're upgrading, see [what changed in 0.3.51](releases/v0.3.51.md).
 
 </details>
-
-## In game
-
-**Sun and rain**<br>
-Watch shadows move across the sand and raindrops briefly bend the grain of a log.
-
-<p align="center">
-  <a href="docs/screenshots/sunlit-beach.webp"><img width="49%" src="docs/screenshots/sunlit-beach.webp" alt="Sugar cane and a dead bush casting shadows on a sunlit beach"></a>
-  <a href="docs/screenshots/village-rain.webp"><img width="49%" src="docs/screenshots/village-rain.webp" alt="Rain falling on a village farm with ripples on the log border and water between rows of crops"></a>
-</p>
-
-**Below the surface**<br>
-As you dive, the sky fades and the lights of an ocean monument stand out through the kelp.
-
-<p align="center">
-  <a href="docs/screenshots/from-below.webp"><img width="51.5%" src="docs/screenshots/from-below.webp" alt="Looking up through the water at a tree and clouds above the kelp"></a>
-  <a href="docs/screenshots/ocean-monument.webp"><img width="46.4%" src="docs/screenshots/ocean-monument.webp" alt="Small fish and strands of kelp in front of a distant ocean monument"></a>
-</p>
-
-**Evening on the shore**
-
-![A low sun over a sandy shoreline, with peach clouds reflected in the water](docs/screenshots/evening-shore.webp)
 
 ## Settings and help
 
