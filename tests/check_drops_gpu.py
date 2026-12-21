@@ -25,11 +25,10 @@ struct Case {
 @group(0) @binding(15) var sprite:texture_2d<f32>;
 
 fn block_texture_size() -> vec2f { return vec2f(textureDimensions(sprite)); }
-fn block_texture_lod() -> f32 { return 0.; }
-fn block_texture(uv:vec2f) -> vec4f {
+fn block_texture_level(uv:vec2f, level:f32) -> vec4f {
     if c.sprite.x > 0. { return vec4f(.31,.24,.17,c.sprite.z); }
     let u = select(uv.x, 1. - uv.x, c.sprite.y > 0.);
-    return vec4f(textureSampleLevel(sprite, sl_field_sampler, vec2f(u,uv.y), 0.).rgb, c.sprite.z);
+    return vec4f(textureSampleLevel(sprite, sl_field_sampler, vec2f(u,uv.y), level).rgb, c.sprite.z);
 }
 
 @compute @workgroup_size(8,8)
@@ -62,7 +61,7 @@ fn probe(@builtin(global_invocation_id) id:vec3u) {
     m.fluid = u32(c.camera.w);
     m.screen = vec2f(.5);
     // Preserve nearest filtering for the original texel.
-    m.albedo = block_texture((floor(m.uv * 16.) + .5) / 16.);
+    m.albedo = block_texture_level((floor(m.uv * 16.) + .5) / 16., 0.);
     m.shaded_tint = vec4f(1.);
     m.light = vec2f(.1,c.weather.z);
     m.lightmap = vec3f(test_light);
@@ -78,7 +77,7 @@ class TerrainDrops(unittest.TestCase):
         d = cls.dev = wgpu.gpu.request_adapter_sync().request_device_sync()
         gl = d.adapter.info["backend_type"] in ("OpenGL", "OpenGLES")
         blob = next(iter(build.build(opengl=gl).values()))
-        _, stages = unpack(blob)
+        _, stages = unpack(blob, compute=True)
         src = PRE.split("// DROPS ATLAS STUB")[0] + stages["material"] + PROBE
         cls.shader = d.create_shader_module(code=src)
         cls.out = d.create_buffer(size=16 * SIZE**2, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)

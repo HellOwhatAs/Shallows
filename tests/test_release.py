@@ -139,11 +139,28 @@ class ShallowsRelease(unittest.TestCase):
         drops = self.files["drops.wgsl"].decode()
         self.assertNotRegex(drops, r"opaque_(color|depth)|sl_(scene|depth|trace|environment)\(")
         self.assertLess(drops.index("dot(p,p)"), drops.index("sl_rain_slope("))
-        self.assertLess(drops.index("sl_rain_slope("), drops.index("block_texture("))
-        self.assertEqual(drops.count("block_texture("), 1)
-        self.assertLess(drops.index("if strength > 0.0"), drops.index("block_texture("))
-        self.assertLess(drops.index("block_texture("), drops.index("if drop_glint"))
+        self.assertEqual(drops.count("block_texture_level("), 1)
+        sample = drops.index("block_texture_level(")
+        self.assertLess(drops.index("sl_rain_slope("), sample)
+        self.assertLess(drops.index("if strength > 0.0"), sample)
+        self.assertLess(sample, drops.index("if drop_glint"))
         self.assertEqual(len(self.cfg["textures"]), 4)
+
+    def test_ground_rain_derivatives(self):
+        # Avoid requesting Horizon's eager per-fragment tangent and sprite LOD.
+        self.assertNotRegex(self.material, r"\.tangent\b|\bblock_texture(?:_lod)?\s*\(")
+        entry = self.files["material.wgsl"].decode().split("fn material(")[1]
+        self.assertLess(entry.index("sl_drop(input)"), entry.index("if input.fluid"))
+        drops = self.files["drops.wgsl"].decode()
+        # All lanes must reach derivatives together, before per-surface exits.
+        weather = drops.index("return still;")
+        surface = drops.index("if input.translucent")
+        gradients = list(re.finditer(r"\bdpd[xy]\(", drops))
+        self.assertTrue(gradients)
+        for grad in gradients:
+            self.assertLess(weather, grad.start())
+            self.assertLess(grad.start(), surface)
+        self.assertLess(drops.index("if strength > 0.0"), drops.index("let level ="))
 
     def test_ore_edge_emission(self):
         src = self.files["material.wgsl"].decode().split("fn sl_ore(")[1].split("fn material(")[0]

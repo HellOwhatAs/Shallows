@@ -43,7 +43,7 @@ class SubmergedFog(unittest.TestCase):
     def setUpClass(cls):
         d = cls.d = wgpu.gpu.request_adapter_sync().request_device_sync()
         gl = d.adapter.info['backend_type'] in ('OpenGL', 'OpenGLES')
-        _, stages = unpack(next(iter(build.build(opengl=gl).values())))
+        _, stages = unpack(next(iter(build.build(opengl=gl).values())), compute=True)
         entity = stages['entity']
         src = PRE + stages['material'] + entity[entity.index('fn entity('):] + PROBE
         cls.mod = d.create_shader_module(code=src)

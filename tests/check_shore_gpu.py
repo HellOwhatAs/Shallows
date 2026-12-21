@@ -64,7 +64,7 @@ class Shore(unittest.TestCase):
     def setUpClass(cls):
         d = cls.dev = wgpu.gpu.request_adapter_sync().request_device_sync()
         gl = d.adapter.info["backend_type"] in ("OpenGL", "OpenGLES")
-        _, stages = unpack(next(iter(build.build(opengl=gl).values())))
+        _, stages = unpack(next(iter(build.build(opengl=gl).values())), compute=True)
         scene = d.create_shader_module(code=BACKGROUND)
         cls.raster = d.create_render_pipeline(
             layout="auto", vertex={"module": scene, "entry_point": "vs"},

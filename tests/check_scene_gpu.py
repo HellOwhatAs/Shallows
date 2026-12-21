@@ -114,12 +114,9 @@ def receiver_tests(dev, stages, strength):
     # Keep the pack's two entry points. Supply one common shadow visibility
     # control, deterministic fog (none) and identical surface colour inputs.
     prefix = PRE
-    mat = stages["material"]
     # Exclude the water and rain texture branches (no scene bindings in this compute test).
-    mat = (
-        mat[: mat.index("    if input.fluid == 1u && sky_sheen")]
-        + mat[mat.index("    let drop = sl_drop(input);") :].replace("sl_drop(input)", "vec4f(input.albedo.rgb, 0.)")
-    )
+    mat = stages["material"].replace("sl_drop(input)", "vec4f(input.albedo.rgb, 0.)")
+    mat = mat[: mat.index("    if input.fluid == 1u && sky_sheen")] + mat[mat.index("    let lit = drop.rgb") :]
     ent = stages["entity"]
     src = prefix + mat + "\n" + ent[ent.index("fn entity(") :]
     cmp = "textureSampleCompareLevel(shadow_map, shadow_sampler, q.xy, q.z)"

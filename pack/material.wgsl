@@ -43,6 +43,7 @@ fn material(input: MaterialInput) -> Surface {
     if frame.dimension != 0 {
         return sl_vanilla_fog(vec4<f32>(sl_ore(original.rgb, input.albedo.rgb, input), original.a), input.position);
     }
+    let drop = sl_drop(input);
     let sun = sl_lighting(input.position, input.normal, input.light, input.emission,
                           !input.translucent && input.fluid == 0u);
     if input.fluid == 1u && sky_sheen {
@@ -58,7 +59,6 @@ fn material(input: MaterialInput) -> Surface {
         }
         return sl_scene_fog(sl_surface(input, body, sun.occlusion), input.position);
     }
-    let drop = sl_drop(input);
     let lit = drop.rgb * input.lit_tint * (1.0 - sun.darkening);
     // The baked vertex colour carries biome tint, face shading and AO.
     let surface = drop.rgb * input.shaded_tint.rgb;

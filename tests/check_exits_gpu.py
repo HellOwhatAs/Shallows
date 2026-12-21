@@ -104,7 +104,7 @@ class WaterExits(unittest.TestCase):
         d = cls.dev = wgpu.gpu.request_adapter_sync().request_device_sync()
         gl = d.adapter.info["backend_type"] in ("OpenGL", "OpenGLES")
         blob = next(iter(build.build(opengl=gl).values()))
-        _, stages = unpack(blob)
+        _, stages = unpack(blob, compute=True)
         cls.shader = d.create_shader_module(code=PRE + stages["material"] + CAMERA)
 
         def texture(data):

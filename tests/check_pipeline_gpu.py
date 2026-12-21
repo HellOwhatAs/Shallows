@@ -18,12 +18,26 @@ import build
 import wgpu
 
 
-def unpack(blob):
+def unpack(blob, *, compute=False):
     with ZipFile(BytesIO(blob)) as z:
         cfg = tomllib.loads(z.read(build.MANIFEST).decode())
         stages = {
             k: "\n".join(z.read(f).decode() for f in build.stage_paths(cfg, k)) for k in build.STAGES
         }
+        if compute:
+            # Compute probes have no fragment quads. Use the terrain probe's
+            # planar grid (one texel per step, with optional mirrored U).
+            # Leave tangent reconstruction and mip selection in the pack.
+            gradients = {
+                "dpdx(input.uv)": "vec2f(input.tangent.x, 0.) / 16.",
+                "dpdy(input.uv)": "vec2f(0., 1.) / 16.",
+                "dpdx(p)": "vec3f(1., 0., 0.) / 16.",
+                "dpdy(p)": "vec3f(0., 0., 1.) / 16.",
+                "dpdx(input.uv * dimens)": "tx * dimens",
+                "dpdy(input.uv * dimens)": "ty * dimens",
+            }
+            for expr, value in gradients.items():
+                stages["material"] = stages["material"].replace(expr, value)
         return cfg, stages
 
 
@@ -73,9 +87,8 @@ fn vanilla_fog(p: vec3f) -> f32 { return smoothstep(39., 108., length(p)); }
 // DROPS ATLAS STUB
 // Real terrain supplies these sprite-local functions. The dedicated rain tests
 // use a patterned surface and matching albedo in place of the constant sprite.
-fn block_texture(uv: vec2f) -> vec4f { return vec4f(0.5,0.5,0.5,1.0); }
+fn block_texture_level(uv: vec2f, level: f32) -> vec4f { return vec4f(0.5,0.5,0.5,1.0); }
 fn block_texture_size() -> vec2f { return vec2f(16.0); }
-fn block_texture_lod() -> f32 { return 0.0; }
 """
 VS = """@vertex fn vs(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
     return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
