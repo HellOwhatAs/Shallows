@@ -4,7 +4,7 @@ import unittest
 import build
 import numpy as np
 import wgpu
-from check_pipeline_gpu import PRE, unpack
+from check_pipeline_gpu import PRE, inactive_glass, unpack
 
 
 # Put the tested ray at the centre texel. Disable reflection and wave slope
@@ -62,6 +62,7 @@ class SubmergedFog(unittest.TestCase):
         cls.bindings = {
             0: {'buffer': cls.buf}, 1: {'buffer': cls.cfg},
             2: cls.depth, 3: d.create_sampler(compare='less'),
+            **inactive_glass(cls.depth, view),
             4: view, 5: smp, 9: view, 10: smp, 11: cls.depth, 12: view, 13: view, 14: smp,
         }
 

@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import build
 import numpy as np
 import wgpu
-from check_pipeline_gpu import PRE, unpack
+from check_pipeline_gpu import PRE, inactive_glass, unpack
 from PIL import Image
 
 
@@ -15,6 +15,7 @@ SIZE = 256
 PROBE = """
 @group(0) @binding(0) var<storage,read_write> pixels:array<vec4f>;
 override test_light:f32 = 0.7;
+override test_u:f32 = -1.;
 struct Case {
     weather:vec4f, // rain, precipitation, skylight, time
     block:vec4f,   // material, normal.y, translucent, emission
@@ -22,13 +23,14 @@ struct Case {
     sprite:vec4f,  // solid colour, mirrored U, alpha, world-space surface height
 }
 @group(0) @binding(1) var<uniform> c:Case;
-@group(0) @binding(15) var sprite:texture_2d<f32>;
+@group(0) @binding(19) var sprite:texture_2d<f32>;
 
 fn block_texture_size() -> vec2f { return vec2f(textureDimensions(sprite)); }
 fn block_texture_level(uv:vec2f, level:f32) -> vec4f {
     if c.sprite.x > 0. { return vec4f(.31,.24,.17,c.sprite.z); }
     let u = select(uv.x, 1. - uv.x, c.sprite.y > 0.);
-    return vec4f(textureSampleLevel(sprite, sl_field_sampler, vec2f(u,uv.y), level).rgb, c.sprite.z);
+    // Sample one clamped sprite, unlike the repeating wave field.
+    return vec4f(textureSampleLevel(sprite, sl_rain_map_sampler, vec2f(u,uv.y), level).rgb, c.sprite.z);
 }
 
 @compute @workgroup_size(8,8)
@@ -55,13 +57,14 @@ fn probe(@builtin(global_invocation_id) id:vec3u) {
     let sign_u = select(1., -1., c.sprite.y > 0.);
     m.tangent = vec4f(sign_u,0.,0.,-sign_u);
     m.uv = fract(vec2f(sign_u * xz.x, xz.y));
+    if test_u >= 0. { m.uv.x = test_u; }
     m.material = u32(c.block.x);
     m.translucent = c.block.z > 0.;
     m.emission = c.block.w;
     m.fluid = u32(c.camera.w);
     m.screen = vec2f(.5);
     // Preserve nearest filtering for the original texel.
-    m.albedo = block_texture_level((floor(m.uv * 16.) + .5) / 16., 0.);
+    m.albedo = block_texture_level((min(floor(m.uv * 16.), vec2f(15.)) + .5) / 16., 0.);
     m.shaded_tint = vec4f(1.);
     m.light = vec2f(.1,c.weather.z);
     m.lightmap = vec3f(test_light);
@@ -97,11 +100,12 @@ class TerrainDrops(unittest.TestCase):
         res = {0: {"buffer": cls.out}, 1: {"buffer": cls.cfg},
                2: depth, 3: d.create_sampler(compare="less"), 5: repeat, 10: repeat,
                11: depth, 14: d.create_sampler(min_filter="linear", mag_filter="linear"),
-               15: upload(np.random.default_rng(48).integers(35, 185, (16, 16, 4), dtype=np.uint8))}
+               19: upload(np.random.default_rng(48).integers(35, 185, (16, 16, 4), dtype=np.uint8))}
         with ZipFile(BytesIO(blob)) as z:
             for slot, name in [(4, "field.png"), (9, "wave_mip.png"), (13, "rain.png")]:
                 res[slot] = upload(np.array(Image.open(BytesIO(z.read(name))).convert("RGBA")))
         res[12] = res[4]
+        res.update(inactive_glass(depth, res[4]))
         cls.entries = [{"binding": k, "resource": v} for k, v in res.items()]
         cls.pipelines = {}
 
@@ -201,3 +205,12 @@ class TerrainDrops(unittest.TestCase):
         # still deform the same way. This also checks tangent handedness.
         np.testing.assert_allclose(self.draw(drop_glint=False),
                                    self.draw(drop_glint=False, mirrored=True), atol=2e-5)
+
+    def test_exact_tile_end_keeps_last_column(self):
+        # The right edge of a tile is the left edge of its mirror.
+        ref = self.draw(test_u=0., mirrored=True, drop_glint=False)
+        dry = self.draw(test_u=0., mirrored=True, ground_drops=False)
+        self.assertGreater(abs(ref - dry).max(), 1e-5)
+        for u in (1., 2.):
+            with self.subTest(u=u):
+                np.testing.assert_allclose(self.draw(test_u=u, drop_glint=False), ref, atol=2e-5)

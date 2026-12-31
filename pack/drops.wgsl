@@ -13,9 +13,6 @@ fn sl_drop(input: MaterialInput) -> vec4<f32> {
     let ty = dpdy(input.uv);
     let px = dpdx(p);
     let py = dpdy(p);
-    let dimens = block_texture_size();
-    let ux = dpdx(input.uv * dimens);
-    let uy = dpdy(input.uv * dimens);
     // Material IDs describe sprites, not the shape of the surface. A log,
     // a crop bed and a fence rail sample the same field at any elevation.
     if input.translucent || input.fluid != 0u || input.normal.y < 0.95 ||
@@ -48,16 +45,16 @@ fn sl_drop(input: MaterialInput) -> vec4<f32> {
             side = select(-1.0, 1.0, dot(cross(input.normal, u), b) >= 0.0);
         }
         let v = cross(input.normal, u) * side;
-        let level = max(0.5 * log2(max(max(dot(ux,ux), dot(uy,uy)), 1e-8)), 0.0);
+        let size = block_texture_size();
+        let level = 0.5 * log2(max(sl_texel_span2(tx, ty, size), 1.0));
         let shift = -0.54 * slope * inverseSqrt(1.0 + 144.0 * energy);
         let delta = vec2<f32>(dot(shift, u.xz), dot(shift, v.xz));
-        let uv = input.uv - floor(input.uv);
+        let uv = sl_tile_uv(input.uv);
         let moved = clamp(uv + delta, vec2<f32>(0.0), vec2<f32>(1.0));
 
         // One filtered sample at the sprite's native mip. Contract the linear
         // interpolation region around texel edges to retain pixel-art contours.
         // A continuous LOD blend avoids changes of grid when a mip changes.
-        let size = block_texture_size();
         let q = moved * size - vec2<f32>(0.5);
         let smooth_uv = (floor(q) + 0.5 + smoothstep(vec2<f32>(0.26), vec2<f32>(0.74), fract(q))) / size;
         let target_uv = mix(smooth_uv, moved, smoothstep(0.0, 1.0, level));

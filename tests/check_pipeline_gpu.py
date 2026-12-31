@@ -1,6 +1,6 @@
 """Compile the actual, assembled .hshader stages and create render pipelines.
 
-Uses wgpu-native with a minimal Horizon 11cd443 interface. This checks WGSL
+Uses wgpu-native with a minimal Horizon API 0.2 interface including dynamic lights. This checks WGSL
 and backend translation. Horizon's bind layouts and render passes are not emulated.
 Run via python -m unittest discover -s tests -p 'check_*gpu.py' -v
 """
@@ -33,8 +33,6 @@ def unpack(blob, *, compute=False):
                 "dpdy(input.uv)": "vec2f(0., 1.) / 16.",
                 "dpdx(p)": "vec3f(1., 0., 0.) / 16.",
                 "dpdy(p)": "vec3f(0., 0., 1.) / 16.",
-                "dpdx(input.uv * dimens)": "tx * dimens",
-                "dpdy(input.uv * dimens)": "ty * dimens",
             }
             for expr, value in gradients.items():
                 stages["material"] = stages["material"].replace(expr, value)
@@ -45,9 +43,10 @@ def unpack(blob, *, compute=False):
 # bind group layout. Its stub camera does not represent an in-game scene.
 PRE = """
 struct Frame {
-    jitter: vec2f, brightness: f32, far: f32, resolution: vec2f,
+    shadow_view_proj: mat4x4f, jitter: vec2f, brightness: f32, far: f32, resolution: vec2f,
     projection: mat4x4f, view: mat4x4f, projection_inverse: mat4x4f, view_inverse: mat4x4f,
     dimension: i32, eye_in: u32, has_shadow: u32, shadow_distance: f32, shadow_center_texel: f32,
+    shadow_resolution: f32, dynamic_lights: array<vec4f, 16>, dynamic_light_count: u32,
     light_direction: vec3f, sun_direction: vec3f, moon_direction: vec3f, moon_phase: u32,
     camera_position: vec3f, time: f32, fog_color: vec3f, fog_environment: vec4f, fog_render: vec4f,
     eye_light_smooth: vec2f, rain: f32, thunder: f32, night_vision: f32, blindness: f32, darkness: f32,
@@ -84,6 +83,8 @@ fn vanilla_fog(p: vec3f) -> f32 { return smoothstep(39., 108., length(p)); }
 @group(0) @binding(12) var opaque_color: texture_2d<f32>;
 @group(0) @binding(13) var sl_rain_map: texture_2d<f32>;
 @group(0) @binding(14) var sl_rain_map_sampler: sampler;
+@group(0) @binding(15) var shadow_map_translucent: texture_depth_2d;
+@group(0) @binding(16) var shadow_color: texture_2d<f32>;
 // DROPS ATLAS STUB
 // Real terrain supplies these sprite-local functions. The dedicated rain tests
 // use a patterned surface and matching albedo in place of the constant sprite.
@@ -108,9 +109,16 @@ FS = {
 }
 
 
+def inactive_glass(depth, color):
+    # The auto layout requires typed shadow views even with tinting off.
+    return {15: depth, 16: color}
+
+
 def variants(cfg, stage, source):
     yield "default", {}
     if stage == "material":
+        yield "glass_on", {"glass_sun": True}
+        yield "glass_no_waves", {"glass_sun": True, "sky_sheen": False, "wave_scale": 0.0}
         yield "no_water", {"sky_sheen": False}
         yield "no_ssr", {"screen_reflection": False}
         yield "no_rain_ripples", {"rain_ripples": 0.0}
@@ -121,14 +129,16 @@ def variants(cfg, stage, source):
         yield "no_shadows", {"cast_shadows": False}
         yield "shadows_only", {"direct_sun": 0.0}
     for edge in ("min", "max"):
-        yield (
-            edge,
-            {
-                o["id"]: o[edge]
-                for o in cfg["options"]
-                if o["type"] == "float" and re.search(r"override " + o["id"] + r"\b", source)
-            },
-        )
+        constants = {}
+        for opt in cfg["options"]:
+            key = opt["id"]
+            if not re.search(r"override " + key + r"\b", source):
+                continue
+            if opt["type"] == "float":
+                constants[key] = opt[edge]
+            elif opt["type"] == "choice":
+                constants[key] = 0 if edge == "min" else len(opt["values"]) - 1
+        yield edge, constants
 
 
 class PackedPipelines(unittest.TestCase):

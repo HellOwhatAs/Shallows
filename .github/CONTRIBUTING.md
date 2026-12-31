@@ -11,6 +11,8 @@ python -m unittest discover -s tests -v
 
 Choose one of the two language packs in `dist/`. If an OpenGL driver rejects depth `textureLoad`, build the compatibility packs with `python build.py --opengl --out dist-gl`. These read one component of a depth gather instead.
 
+For a side-by-side client test, run `python build.py --preview --out dist/preview`. Select **Shallows Preview** in Horizon. Its settings use a separate ID. Keep preview files out of release assets. Shallows 0.3.70 requires Horizon with [dynamic light fields](https://github.com/horizon-rust/horizon/commit/c76b1e1320e02f35bf62724d4d350d5f33da543b), even when dynamic lighting is off.
+
 ## Edit settings and translations
 
 1. Edit [the manifest](../pack/horizon-shaders.toml). Use `[[pages]]` to rearrange the menu. Preserve the pack ID `shallows`, option IDs, `[[options]]` order and choice indices so saved settings still load.

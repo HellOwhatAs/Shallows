@@ -28,7 +28,9 @@
   <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="Small fish and strands of kelp in front of a distant ocean monument"></a>
 </p>
 
-**[Download Shallows 0.3.52](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.52/Shallows-0.3.52.hshader)** for Horizon `11cd443`
+**[Download Shallows 0.3.70](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.70/Shallows-0.3.70.hshader)**
+
+Requires Horizon with [dynamic light data](https://github.com/horizon-rust/horizon/commit/c76b1e1320e02f35bf62724d4d350d5f33da543b). If you use `11cd443`, update Horizon or keep [Shallows 0.3.52](https://github.com/HellOwhatAs/Shallows/releases/tag/v0.3.52).
 
 <details>
 <summary>Installation and upgrades</summary>
@@ -37,17 +39,18 @@
 2. Remove any older copy of Shallows. Keep just one language pack. Both editions share your settings.
 3. Start Horizon and select **Shallows** in the video settings.
 
-This version uses Shader API `0.2`. If you're upgrading, see [what changed in 0.3.52](releases/v0.3.52.md).
+This version uses Shader API `0.2`. If you're upgrading, see [what changed in 0.3.70](releases/v0.3.70.md).
 
 </details>
 
 ## Settings and help
 
-The [settings guide](docs/SETTINGS.md) explains all 25 controls, their defaults and ranges.
+Adjust block relief and daylight toning under **Lighting & Color**. Choose shadow edges and enable tinted sunlight under **Shadows**. See the [settings guide](docs/SETTINGS.md) for all options.
 
 <details>
 <summary>Performance tips</summary>
 
+- Set **Block Relief Distance** to 0 or choose **Crisp** for **Shadow Edges**.
 - Lower **Shadow Resolution** from 1536 to 512 and **Shadow Distance** from 64 to 32 blocks.
 - Turn off **Shore Reflections (SSR)** to keep sky reflections and sun glints while skipping the search for reflected terrain.
 - Turn off **Raindrops on Blocks** to keep ripples on water only. Set **Ripple Strength** to 0 to keep just the falling rain.

@@ -28,7 +28,9 @@
   <a href="docs/screenshots/ocean-monument.webp"><img width="49%" src="docs/screenshots/ocean-monument.webp" alt="小鱼游过海带丛，远处的海底神殿隐入深蓝水色"></a>
 </p>
 
-**[下载 0.3.52 中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.52/Shallows-0.3.52-zh-CN.hshader)**　适用于 Horizon `11cd443`
+**[下载 Shallows 0.3.70 中文版](https://github.com/HellOwhatAs/Shallows/releases/download/v0.3.70/Shallows-0.3.70-zh-CN.hshader)**
+
+需要支持[动态光源数据](https://github.com/horizon-rust/horizon/commit/c76b1e1320e02f35bf62724d4d350d5f33da543b)的 Horizon。使用旧版 `11cd443` 的玩家请先更新客户端，或继续使用 [Shallows 0.3.52](https://github.com/HellOwhatAs/Shallows/releases/tag/v0.3.52)。
 
 <details>
 <summary>安装与升级</summary>
@@ -37,17 +39,18 @@
 2. 移出旧版 Shallows，只保留一个语言包。中英文包共用设置。
 3. 启动游戏，在视频设置里选择 **Shallows**。
 
-本版使用 Shader API `0.2`。从旧版升级时，可以查看 [0.3.52 更新说明](releases/v0.3.52.md#简体中文)。
+本版使用 Shader API `0.2`。从旧版升级时，可以查看 [0.3.70 更新说明](releases/v0.3.70.md#简体中文)。
 
 </details>
 
 ## 设置与帮助
 
-[设置手册](docs/SETTINGS.zh-CN.md)列出了全部 25 项设置的效果、默认值和调节范围。
+在「光照与色彩」中调节方块凹凸与日光调色，在「阴影」中选择阴影边缘或开启彩色透光。更多选项见[设置手册](docs/SETTINGS.zh-CN.md)。
 
 <details>
 <summary>怎样降低显卡负担</summary>
 
+- 将「方块凹凸距离」设为 0，或把「阴影边缘」改成「硬朗」。
 - 将「阴影分辨率」从 1536 降到 512，「阴影距离」从 64 格降到 32 格。
 - 关闭「岸景倒影（SSR）」，跳过岸上景物的反射追踪，仍可保留天空倒影和日光高光。
 - 关闭「方块雨滴」可只保留水面雨纹。将「涟漪强度」设为 0 可关闭所有雨纹，空中雨丝仍然可见。

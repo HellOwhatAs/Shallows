@@ -15,11 +15,11 @@ fn entity(input: EntityInput) -> Surface {
         light = pow(min(vec3<f32>(1.0), sum), power);
     }
     var rgb = base * light;
-    // Horizon 11cd443 routes ordinary entities (0) and block entities (1)
+    // Horizon routes ordinary entities (0) and block entities (1)
     // here. Leave emissive layers, blended effects and other kinds alone.
     if frame.dimension == 0 && input.kind <= 1u && !input.full_light && !input.translucent {
         let sun = sl_lighting(input.position, input.normal, input.light, 0.0, true);
-        rgb = sl_sunlit(rgb * (1.0 - sun.darkening), base, sun.direct);
+        rgb = sl_sunlit(rgb * (1.0 - sun.darkening), base, base, sun, input.light.y, true, vec3f(1.0));
     }
     let c = vec4<f32>(rgb, input.albedo.a * input.tint.a);
     // Hands are drawn in a separate projection after the world.

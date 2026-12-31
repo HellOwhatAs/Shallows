@@ -1,7 +1,7 @@
 schema = 1
 id = "shallows"
 name = "Shallows"
-version = "0.3.52"
+version = "0.3.70"
 api = "0.2"
 authors = ["HellOwhatAs"]
 license = "MIT"
@@ -85,7 +85,7 @@ files = ["fog.wgsl", "sun.wgsl"]
 name = "Shallows entities"
 
 [material]
-files = ["fog.wgsl", "sun.wgsl", "water.wgsl", "surface.wgsl", "underwater.wgsl", "drops.wgsl"]
+files = ["fog.wgsl", "sun.wgsl", "water.wgsl", "surface.wgsl", "underwater.wgsl", "sprite.wgsl", "drops.wgsl", "glass.wgsl", "relief.wgsl"]
 file = "material.wgsl"
 name = "Shallows"
 
@@ -99,9 +99,23 @@ distance_option = "map_range"
 [[pages]]
 id = "main"
 name = "Shallows Settings"
-description = "Choose a category. Find the water switch under Water & Reflections and rain on blocks under Rain Ripples."
+description = "Direct Sunlight needs Real-Time Shadows. Natural Water controls waves, reflections and underwater effects."
 columns = 2
-items = ["page:surface", "page:dive", "page:waves", "page:rain", "page:sky", "page:lighting"]
+items = ["page:lighting", "page:shadows", "page:surface", "page:waves", "page:dive", "page:rain", "page:sky"]
+
+[[pages]]
+id = "lighting"
+name = "Lighting & Color"
+description = "Direct Sunlight needs Real-Time Shadows. Directional Shading and Glowing Ores work independently."
+columns = 1
+items = ["daylight_stage", "direct_sun", "relief_distance", "relief_grid", "sun_shading", "ore_glow"]
+
+[[pages]]
+id = "shadows"
+name = "Shadows"
+description = "Enable Real-Time Shadows to adjust the edges, resolution and range, or to try tinted sunlight."
+columns = 1
+items = ["cast_shadows", "shadow_filter", "map_size", "map_range", "glass_sun"]
 
 [[pages]]
 id = "surface"
@@ -111,13 +125,6 @@ columns = 1
 items = ["sky_sheen", "water_bend", "water_opacity", "water_reflect", "screen_reflection"]
 
 [[pages]]
-id = "dive"
-name = "Underwater View"
-description = "Adjust underwater visibility, the view of the sky and reflections on the underside of the water."
-columns = 1
-items = ["dive_haze", "dive_angle", "dive_reflection"]
-
-[[pages]]
 id = "waves"
 name = "Water Waves"
 description = "Adjust the waves visible in any weather. Rain impacts have their own controls under Rain Ripples."
@@ -125,9 +132,16 @@ columns = 1
 items = ["wave_scale", "wave_size", "wave_speed", "wave_filter"]
 
 [[pages]]
+id = "dive"
+name = "Underwater View"
+description = "Adjust underwater visibility, the view of the sky and reflections on the underside of the water."
+columns = 1
+items = ["dive_haze", "dive_angle", "dive_reflection"]
+
+[[pages]]
 id = "rain"
 name = "Rain Ripples"
-description = "Strength and density apply to water and blocks. The two switches below affect blocks only."
+description = "Water and blocks share strength and density. Block exposure uses skylight, so ripples may appear under glass."
 columns = 1
 items = ["rain_ripples", "rain_density", "ground_drops", "drop_glint"]
 
@@ -137,13 +151,6 @@ name = "Clouds"
 description = "Clouds change with the weather. These controls also shape the clouds reflected on water."
 columns = 1
 items = ["cloud_amount", "cloud_thickness", "cloud_speed"]
-
-[[pages]]
-id = "lighting"
-name = "Lighting & Shadows"
-description = "Direct sunlight and shadow quality depend on Real-Time Shadows. Directional Shading and Glowing Ores work independently."
-columns = 1
-items = ["cast_shadows", "direct_sun", "map_size", "map_range", "sun_shading", "ore_glow"]
 
 # The page hierarchy defines display order. Keep option indices stable.
 # Clouds
@@ -341,7 +348,7 @@ default = false
 [[options]]
 id = "direct_sun"
 name = "Direct Sunlight"
-description = "Requires Real-Time Shadows. Surfaces with zero skylight receive no direct sun. Set to 0 to keep shadows alone."
+description = "Requires Real-Time Shadows. Adjusts the light on sunlit surfaces. Set to 0 to keep shadows and their cool tones."
 type = "float"
 min = 0.0
 max = 3.0
@@ -381,3 +388,44 @@ name = "Block Ripple Highlights"
 description = "Requires Raindrops on Blocks. Turn off to keep only the brief texture distortion on blocks."
 type = "bool"
 default = true
+
+[[options]]
+id = "daylight_stage"
+name = "Daylight Toning"
+description = "Off keeps direct sunlight and shadows. Warm & Cool warms sunlight and cools shade. Vivid also enhances sunlit colors."
+type = "choice"
+values = ["Off", "Warm & Cool", "Vivid"]
+default = "Vivid"
+
+[[options]]
+id = "shadow_filter"
+name = "Shadow Edges"
+description = "Requires Real-Time Shadows. Crisp uses one sample. Soft smooths edges up close, and Softer extends smoothing farther. Shadow distance stays the same."
+type = "choice"
+values = ["Crisp", "Soft", "Softer"]
+default = "Soft"
+
+[[options]]
+id = "glass_sun"
+name = "Tinted Sunlight"
+description = "Tint sunlit terrain through one layer of colored glass. Fades from 12 to 20 blocks. Requires Real-Time Shadows and Direct Sunlight."
+type = "bool"
+default = false
+
+[[options]]
+id = "relief_distance"
+name = "Block Relief Distance"
+description = "Adds relief to sunlit block textures. Set to 0 to turn it off. Fades from half the range or sooner on fine textures. Requires Real-Time Shadows and Direct Sunlight."
+type = "float"
+min = 0.0
+max = 48.0
+step = 1.0
+default = 8.0
+
+[[options]]
+id = "relief_grid"
+name = "Relief Resolution"
+description = "Select the original block texture resolution. One setting applies to all sprites eligible for relief. Leave at 16x for vanilla. This does not resize the color texture."
+type = "choice"
+values = ["16x", "32x", "64x", "128x"]
+default = "16x"

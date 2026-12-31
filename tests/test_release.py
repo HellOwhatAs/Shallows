@@ -18,19 +18,94 @@ class ShallowsRelease(unittest.TestCase):
 
     def test_release_defaults(self):
         opts = build.index(self.cfg["options"])
-        self.assertEqual(len(opts), 25)
+        self.assertEqual(len(opts), 30)
         self.assertNotIn("terrain_mirror", opts)
         self.assertNotIn("reflection", self.cfg)
         self.assertNotIn("post", self.cfg)
         self.assertEqual(self.cfg["sky"]["sun_path_rotation"], -15.0)
         self.assertNotIn("scale", self.cfg["sky"])
-        for key, default in {"sky_sheen": True, "cast_shadows": True, "sun_shading": True,
+        for key, default in {"relief_distance": 8.0, "relief_grid": "16x", "glass_sun": False, "shadow_filter": "Soft",
+                             "daylight_stage": "Vivid", "sky_sheen": True, "cast_shadows": True, "sun_shading": True,
                              "screen_reflection": True, "ore_glow": False,
                              "dive_reflection": 1.0, "water_bend": 1.0,
                              "map_size": "1536", "map_range": "64", "dive_angle": 62.0,
                              "wave_size": 1.6, "wave_scale": 0.9, "wave_filter": 1.0,
                              "wave_speed": 1.0, "water_reflect": 1.0, "rain_ripples": 1.2, "rain_density": 1.5}.items():
             self.assertEqual(opts[key]["default"], default, key)
+
+    def test_relief_range_controls_direct_only(self):
+        opts = build.index(self.cfg["options"])
+        self.assertNotIn("block_relief", opts)
+        self.assertNotIn("sl_edge_detail", self.material)
+        slider = opts["relief_distance"]
+        self.assertEqual(slider["type"], "float")
+        self.assertEqual((slider["min"], slider["max"], slider["step"]), (0.0, 48.0, 1.0))
+
+    def test_localized_choices_keep_indices(self):
+        text = (build.PACK / build.MANIFEST).read_text(encoding="utf-8")
+        zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+        choices = {
+            "shadow_filter": (1, ["Crisp", "Soft", "Softer"], ["硬朗", "柔和", "更柔和"]),
+            "daylight_stage": (2, ["Off", "Warm & Cool", "Vivid"], ["关闭", "冷暖", "鲜明"]),
+            "relief_grid": (0, ["16x", "32x", "64x", "128x"], ["16×", "32×", "64×", "128×"]),
+        }
+        for lang, source in enumerate((text, build.localize(text, zh))):
+            cfg = tomllib.loads(source)
+            build.validate(cfg, self.files)
+            for key, (default, *labels) in choices.items():
+                opt = build.index(cfg["options"])[key]
+                self.assertEqual(opt["type"], "choice")
+                self.assertEqual(opt["values"], labels[lang])
+                self.assertEqual(opt["default"], labels[lang][default])
+
+    def test_malformed_option_types_and_fields(self):
+        for key, field, value in (("cast_shadows", "default", 1), ("cloud_thickness", "default", True),
+                                  ("relief_distance", "max", float("inf")), ("direct_sun", "step", float("nan")),
+                                  ("shadow_filter", "min", 0), ("sun_shading", "values", ["A", "B"]),
+                                  ("map_size", "values", [256, 512, 1536])):
+            cfg = deepcopy(self.cfg)
+            build.index(cfg["options"])[key][field] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                build.validate(cfg, self.files)
+
+    def test_unknown_override_identifies_the_setting(self):
+        broken = self.files.copy()
+        broken["relief.wgsl"] += b"\noverride bogus_option: bool = true;\n"
+        with self.assertRaisesRegex(ValueError, "bogus_option"):
+            build.validate(self.cfg, broken)
+
+    def test_missing_choice_translation(self):
+        text = (build.PACK / build.MANIFEST).read_text(encoding="utf-8")
+        for key in ("daylight_stage", "shadow_filter", "relief_grid"):
+            zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+            del zh["options"][key]["values"]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                build.localize(text, zh)
+
+    def test_choice_indices_and_labels_are_checked(self):
+        cfg = deepcopy(self.cfg)
+        build.index(cfg["options"])["shadow_filter"]["default"] = "Crisp"
+        with self.assertRaisesRegex(ValueError, "choice differ"):
+            build.validate(cfg, self.files)
+        text = (build.PACK / build.MANIFEST).read_text(encoding="utf-8")
+        for bad in (["硬朗", "柔和"], ["硬朗", "柔和", "柔和"], ["硬朗", "", "更柔和"]):
+            zh = tomllib.loads(build.ZH_CN.read_text(encoding="utf-8"))
+            zh["options"]["shadow_filter"]["values"] = bad
+            with self.assertRaisesRegex(ValueError, "choice labels"):
+                build.localize(text, zh)
+
+    def test_daylight_is_a_colour_adjustment(self):
+        sun = self.files["sun.wgsl"].decode()
+        response = sun[sun.index("fn sl_sunlit("):]
+        self.assertNotRegex(response, r"texture(?:Load|Sample|Gather)|fog_color|sl_sun\(|sl_lighting\(")
+        self.assertNotIn("highlight_test", sun)
+        self.assertNotIn("light.x", response)
+        self.assertIn("skylight: f32", response)
+        self.assertEqual(response.count("sl_solar("), 1)
+        for stage in ("material", "entity"):
+            code = self.files[self.cfg[stage]["file"]].decode()
+            self.assertEqual(code.count("sl_sunlit("), 1)
+            self.assertNotRegex(code, r"sl_(?:tone|direct)\(")
 
     def test_menu_and_saved_settings(self):
         # The order of controls on screen is independent of the persisted slots.
@@ -40,16 +115,18 @@ class ShallowsRelease(unittest.TestCase):
             "sky_sheen", "screen_reflection", "water_reflect", "water_bend", "water_opacity",
             "wave_scale", "wave_size", "wave_speed", "wave_filter",
             "dive_haze", "dive_reflection", "dive_angle", "ore_glow", "direct_sun",
-            "rain_ripples", "rain_density", "ground_drops", "drop_glint",
+            "rain_ripples", "rain_density", "ground_drops", "drop_glint", "daylight_stage", "shadow_filter", "glass_sun",
+            "relief_distance", "relief_grid",
         ]
         self.assertEqual([o["id"] for o in self.cfg["options"]], saved)
         groups = {
+            "lighting": ["daylight_stage", "direct_sun", "relief_distance", "relief_grid", "sun_shading", "ore_glow"],
+            "shadows": ["cast_shadows", "shadow_filter", "map_size", "map_range", "glass_sun"],
             "surface": ["sky_sheen", "water_bend", "water_opacity", "water_reflect", "screen_reflection"],
-            "dive": ["dive_haze", "dive_angle", "dive_reflection"],
             "waves": ["wave_scale", "wave_size", "wave_speed", "wave_filter"],
+            "dive": ["dive_haze", "dive_angle", "dive_reflection"],
             "rain": ["rain_ripples", "rain_density", "ground_drops", "drop_glint"],
             "sky": ["cloud_amount", "cloud_thickness", "cloud_speed"],
-            "lighting": ["cast_shadows", "direct_sun", "map_size", "map_range", "sun_shading", "ore_glow"],
         }
         home, *pages = self.cfg["pages"]
         self.assertEqual((home["id"], home["columns"]), ("main", 2))
@@ -135,7 +212,7 @@ class ShallowsRelease(unittest.TestCase):
     def test_ground_resources(self):
         ids = ["ground_drops", "drop_glint"]
         self.assertEqual(build.index(self.cfg["pages"])["rain"]["items"][-2:], ids)
-        self.assertEqual([o["id"] for o in self.cfg["options"][23:]], ids)
+        self.assertEqual([o["id"] for o in self.cfg["options"][23:25]], ids)
         drops = self.files["drops.wgsl"].decode()
         self.assertNotRegex(drops, r"opaque_(color|depth)|sl_(scene|depth|trace|environment)\(")
         self.assertLess(drops.index("dot(p,p)"), drops.index("sl_rain_slope("))
@@ -156,7 +233,9 @@ class ShallowsRelease(unittest.TestCase):
         weather = drops.index("return still;")
         surface = drops.index("if input.translucent")
         gradients = list(re.finditer(r"\bdpd[xy]\(", drops))
-        self.assertTrue(gradients)
+        self.assertEqual(len(gradients), 4)
+        self.assertEqual(drops.count("block_texture_size()"), 1)
+        self.assertLess(drops.index("if strength > 0.0"), drops.index("block_texture_size()"))
         for grad in gradients:
             self.assertLess(weather, grad.start())
             self.assertLess(grad.start(), surface)
@@ -265,7 +344,7 @@ class ShallowsRelease(unittest.TestCase):
         self.assertLess(entry.index("sl_surface("), entry.index("sl_sunlit("))
         self.assertIn("return Surface(sl_underside(input, body))", entry)
         sun = self.files["sun.wgsl"].decode()
-        self.assertLess(sun.index("if d2 <"), sun.index("textureSampleCompareLevel("))
+        self.assertLess(sun.index("if d2 <"), sun.index("let sun = sl_shadow_visibility("))
         self.assertIn("if metres <= SL_CLEAR_PATH { return c; }", self.files["fog.wgsl"].decode())
 
     def test_every_control_once(self):
@@ -335,7 +414,11 @@ class ShallowsRelease(unittest.TestCase):
                 expected["description"] = zh["description"]
                 for section in ("pages", "options"):
                     for item in expected[section]:
-                        item.update(zh[section][item["id"]])
+                        labels = zh[section][item["id"]]
+                        if "values" in labels:
+                            index = item["values"].index(item["default"])
+                            item["default"] = labels["values"][index]
+                        item.update(labels)
             with self.subTest(filename=filename), ZipFile(BytesIO(content)) as z:
                 self.assertIsNone(z.testzip())
                 self.assertCountEqual(z.namelist(), [*self.files, build.MANIFEST, "README.md", "LICENSE"])
@@ -347,10 +430,27 @@ class ShallowsRelease(unittest.TestCase):
                 guide = z.read("README.md").decode()
                 self.assertIn(self.cfg["name"], guide)
                 self.assertIn("矿石发光" if chinese else "Glowing Ores", guide)
+                self.assertIn("方块凹凸感" if chinese else "Block Relief", guide)
                 for section in ("options", "pages"):
                     for item in actual[section]:
                         for field in ("name", "description"):
                             self.assertEqual(any("\u4e00" <= c <= "\u9fff" for c in item[field]), chinese)
+
+    def test_preview_keeps_release_rendering_and_separate_settings(self):
+        for gl in (False, True):
+            regular = build.build(opengl=gl)
+            preview = build.build(opengl=gl, preview=True)
+            self.assertEqual(len(preview), len(regular))
+            for name, blob in regular.items():
+                filename = name.replace("Shallows-", "Shallows-Preview-", 1)
+                with ZipFile(BytesIO(blob)) as a, ZipFile(BytesIO(preview[filename])) as b:
+                    self.assertEqual(a.namelist(), b.namelist())
+                    changed = {f for f in a.namelist() if a.read(f) != b.read(f)}
+                    self.assertEqual(changed, {build.MANIFEST, "README.md"})
+                    cfg = tomllib.loads(a.read(build.MANIFEST).decode())
+                    cfg.update(id="shallows_preview", name="Shallows Preview")
+                    self.assertEqual(tomllib.loads(b.read(build.MANIFEST).decode()), cfg)
+                    self.assertTrue(b.read("README.md").startswith(b"# Shallows Preview "))
 
     def test_translation_constraints(self):
         source = (build.PACK / build.MANIFEST).read_text(encoding="utf-8")
@@ -366,22 +466,23 @@ class ShallowsRelease(unittest.TestCase):
     def test_shadow_choices(self):
         opts = build.index(self.cfg["options"])
         # Preserve the choice indices saved by older clients.
-        self.assertEqual(opts["map_size"]["values"][:5], ["256", "512", "768", "1024", "1536"])
-        self.assertEqual(opts["map_range"]["values"][:4], ["32", "48", "64", "96"])
-        self.assertEqual(opts["map_size"]["values"][-1], "4096")
-        self.assertEqual(opts["map_range"]["values"][-1], "256")
+        self.assertEqual(opts["map_size"]["values"],
+                         ["256", "512", "768", "1024", "1536", "2048", "3072", "4096"])
+        self.assertEqual(opts["map_range"]["values"],
+                         ["32", "48", "64", "96", "128", "160", "192", "256"])
         for key, value in (("map_size", "16384"), ("map_range", "513"), ("map_size", "512")):
             cfg = deepcopy(self.cfg)
             build.index(cfg["options"])[key]["values"].append(value)
-            with self.assertRaisesRegex(ValueError, "shadow choices"):
+            with self.assertRaisesRegex(ValueError, "shadow choices|choice labels"):
                 build.validate(cfg, self.files)
 
-    def test_one_visibility_lookup_per_receiver(self):
+    def test_one_visibility_estimate_per_receiver(self):
         self.assertFalse(self.cfg["shadow"].get("solid_materials"))
         for stage in ("entity", "material"):
             cfg = self.cfg[stage]
             body = b"\n".join(self.files[f] for f in self.cfg["shared"] + cfg["files"] + [cfg["file"]])
             self.assertEqual(body.count(b"textureSampleCompareLevel("), 1)
+            self.assertEqual(body.count(b"sl_shadow_visibility("), 2)  # definition and call
             self.assertIn(b"cast_shadows && frame.has_shadow == 1u", body)
             self.assertIn(b"sun.direct", body)
         self.assertIn(b"input.kind <= 1u", self.files["entity.wgsl"])
@@ -524,7 +625,7 @@ class ShallowsRelease(unittest.TestCase):
     def test_indoor_receivers(self):
         sun = self.files["sun.wgsl"].decode()
         self.assertIn("receiver && frame.sun_direction.y > 0.0", sun)
-        self.assertNotIn("frame.eye_in", sun)
+        self.assertNotIn("frame.eye_in", sun[:sun.index("fn sl_sunlit(")])
         self.assertNotIn(b"frame.eye_in", self.files["entity.wgsl"])
         self.assertIn("visibility * irradiance", sun)
         self.assertIn("mix(visibility, sun * access, fade)", sun)
@@ -545,7 +646,7 @@ class ShallowsRelease(unittest.TestCase):
         sun = self.files["sun.wgsl"].decode()
         self.assertIn("light.y <= 0.32 && !direct", sun)
         self.assertIn("direct_sun > 0.0 && frame.rain < 1.0", sun)
-        self.assertIn("if light.y <= 0.0 { return SlLighting(0.0, 0.0, 0.0); }", sun)
+        self.assertIn("if light.y <= 0.0 { return SlLighting(); }", sun)
         self.assertNotIn("eye_light", sun)
         self.assertNotIn("1.35 * lit", sun)
         self.assertIn("drop.rgb * input.shaded_tint.rgb", self.material)
@@ -553,7 +654,7 @@ class ShallowsRelease(unittest.TestCase):
         # No extra terrain look buffers on low-end hardware.
         self.assertNotRegex(self.material, r"input[.](?:tint|ao|face|shade)\b")
         self.assertIn("!input.translucent && input.fluid == 0u", self.material)
-        self.assertIn("if direct <= 0.0 { return lit; }", sun)
+        self.assertIn("if direct <= 0.0 && sun.darkening <= 0.0 { return lit; }", sun)
 
     def test_undeclared_passes_and_resources(self):
         for name in ("before_world", "resource", "post", "compute", "tonemap", "ray_tracing"):
@@ -571,10 +672,19 @@ class ShallowsRelease(unittest.TestCase):
             self.assertIn("-OpenGL", name)
             with ZipFile(BytesIO(normal[name.replace("-OpenGL", "")])) as a, ZipFile(BytesIO(data)) as b:
                 self.assertEqual(a.namelist(), b.namelist())
-                self.assertEqual([n for n in a.namelist() if a.read(n) != b.read(n)], ["water.wgsl"])
-                self.assertEqual(a.read("water.wgsl").count(b"textureLoad(opaque_depth"), 1)
-                self.assertNotIn(b"textureLoad(opaque_depth", b.read("water.wgsl"))
-                self.assertEqual(b.read("water.wgsl").count(b"textureGather(opaque_depth"), 1)
+                readers = {
+                    "glass.wgsl": ("shadow_map_translucent", "vec2f", "frame.shadow_resolution"),
+                    "water.wgsl": ("opaque_depth", "vec2<f32>", "frame.resolution"),
+                }
+                self.assertEqual([n for n in a.namelist() if a.read(n) != b.read(n)], sorted(readers))
+                for path, (texture, vector, size) in readers.items():
+                    load = f"textureLoad({texture}, px, 0)".encode()
+                    gather = (f"textureGather({texture}, sl_field_sampler, "
+                              f"({vector}(px) + 0.75) / {size}).w").encode()
+                    self.assertEqual(a.read(path).count(load), 1)
+                    self.assertNotIn(f"textureLoad({texture}".encode(), b.read(path))
+                    self.assertEqual(b.read(path).count(gather), 1)
+                    self.assertEqual(a.read(path).replace(load, gather), b.read(path))
 
     def test_reproducible(self):
         self.assertEqual(build.build(), build.build())

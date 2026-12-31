@@ -1,8 +1,33 @@
-# Shallows 0.3.52 settings
+# Shallows 0.3.70 settings
 
 **English** · [简体中文](SETTINGS.zh-CN.md)
 
-Choose a category. Find the water switch under Water & Reflections and rain on blocks under Rain Ripples.
+Direct Sunlight needs Real-Time Shadows. Natural Water controls waves, reflections and underwater effects.
+
+## Lighting & Color
+
+Direct Sunlight needs Real-Time Shadows. Directional Shading and Glowing Ores work independently.
+
+| Setting | Default | Options or range | Effect |
+|---|---|---|---|
+| Daylight Toning | Vivid | Off, Warm & Cool, Vivid | Off keeps direct sunlight and shadows. Warm & Cool warms sunlight and cools shade. Vivid also enhances sunlit colors. |
+| Direct Sunlight | 1.50 | 0–3, step 0.1 | Requires Real-Time Shadows. Adjusts the light on sunlit surfaces. Set to 0 to keep shadows and their cool tones. |
+| Block Relief Distance | 8.00 | 0–48, step 1 | Adds relief to sunlit block textures. Set to 0 to turn it off. Fades from half the range or sooner on fine textures. Requires Real-Time Shadows and Direct Sunlight. |
+| Relief Resolution | 16x | 16x, 32x, 64x, 128x | Select the original block texture resolution. One setting applies to all sprites eligible for relief. Leave at 16x for vanilla. This does not resize the color texture. |
+| Directional Shading | On | On, Off | Darkens shaded terrain and entities during daylight. Works independently of Real-Time Shadows. |
+| Glowing Ores | Off | On, Off | Brightens exposed veins, including deepslate ores, Nether ores and ancient debris. Emits no light onto nearby blocks. |
+
+## Shadows
+
+Enable Real-Time Shadows to adjust the edges, resolution and range, or to try tinted sunlight.
+
+| Setting | Default | Options or range | Effect |
+|---|---|---|---|
+| Real-Time Shadows | On | On, Off | Casts shadows from terrain, trees and window bars. Controls direct sunlight on surfaces. Turn off to skip the shadow map. |
+| Shadow Edges | Soft | Crisp, Soft, Softer | Requires Real-Time Shadows. Crisp uses one sample. Soft smooths edges up close, and Softer extends smoothing farther. Shadow distance stays the same. |
+| Shadow Resolution | 1536 | 256, 512, 768, 1024, 1536, 2048, 3072, 4096 | Requires Real-Time Shadows. At a fixed distance, higher resolutions sharpen fine shadows but use more video memory. |
+| Shadow Distance (blocks) | 64 | 32, 48, 64, 96, 128, 160, 192, 256 | Requires Real-Time Shadows. At a fixed resolution, longer distances reduce shadow detail up close. |
+| Tinted Sunlight | Off | On, Off | Tint sunlit terrain through one layer of colored glass. Fades from 12 to 20 blocks. Requires Real-Time Shadows and Direct Sunlight. |
 
 ## Water & Reflections
 
@@ -16,16 +41,6 @@ Natural Water enables water effects on both sides. Adjust refraction here and un
 | Surface Reflection Strength | 1.00 | 0–1.3, step 0.05 | Controls reflections seen from above. Set to 0 to skip sky, sun, moon and shore reflections while keeping absorption and refraction. |
 | Shore Reflections (SSR) | On | On, Off | Requires Natural Water and a positive surface reflection strength. Turn off to skip tracing on-screen terrain and keep sky reflections. |
 
-## Underwater View
-
-Adjust underwater visibility, the view of the sky and reflections on the underside of the water.
-
-| Setting | Default | Options or range | Effect |
-|---|---|---|---|
-| Underwater Fog | 1.00 | 0–2, step 0.1 | Controls underwater fog and loss of sky detail on long paths. At 0, a slight tint and the far fade remain. |
-| Window Half-Angle (°) | 62.00 | 45–72, step 1 | Measured from straight up. This angle stays fixed as you dive. Wider angles reveal more shore and affect refraction. Default is 62°. |
-| Underwater Reflections | 1.00 | 0–1, step 0.1 | Controls riverbed reflections. Set to 0 to skip them. Midrange values may compute both transmission and reflection. |
-
 ## Water Waves
 
 Adjust the waves visible in any weather. Rain impacts have their own controls under Rain Ripples.
@@ -37,9 +52,19 @@ Adjust the waves visible in any weather. Rain impacts have their own controls un
 | Wave Speed | 1.00 | 0–2, step 0.1 | Set to 0 to freeze ordinary waves. Rain ripples continue to spread. |
 | Wave Filtering | 1.00 | 0–2, step 0.1 | Filters fine ripples and softens distant reflections. Higher values start filtering sooner. At 0, distant water may shimmer. |
 
+## Underwater View
+
+Adjust underwater visibility, the view of the sky and reflections on the underside of the water.
+
+| Setting | Default | Options or range | Effect |
+|---|---|---|---|
+| Underwater Fog | 1.00 | 0–2, step 0.1 | Controls underwater fog and loss of sky detail on long paths. At 0, a slight tint and the far fade remain. |
+| Window Half-Angle (°) | 62.00 | 45–72, step 1 | Measured from straight up. This angle stays fixed as you dive. Wider angles reveal more shore and affect refraction. Default is 62°. |
+| Underwater Reflections | 1.00 | 0–1, step 0.1 | Controls riverbed reflections. Set to 0 to skip them. Midrange values may compute both transmission and reflection. |
+
 ## Rain Ripples
 
-Strength and density apply to water and blocks. The two switches below affect blocks only.
+Water and blocks share strength and density. Block exposure uses skylight, so ripples may appear under glass.
 
 | Setting | Default | Options or range | Effect |
 |---|---|---|---|
@@ -57,16 +82,3 @@ Clouds change with the weather. These controls also shape the clouds reflected o
 | Cloud Cover | 0.45 | 0–1, step 0.05 | Sets cloud cover in fair weather. Rain adds more clouds. Set to 0 to hide clouds and their reflections in all weather. |
 | Cloud Thickness | 1.00 | 0.3–2, step 0.1 | Thicker clouds let less light through and appear denser in the sky and on the water. |
 | Cloud Speed | 1.00 | 0–2, step 0.1 | Controls cloud movement and shape changes. At 0, clouds stay still while weather and lighting can still change. |
-
-## Lighting & Shadows
-
-Direct sunlight and shadow quality depend on Real-Time Shadows. Directional Shading and Glowing Ores work independently.
-
-| Setting | Default | Options or range | Effect |
-|---|---|---|---|
-| Real-Time Shadows | On | On, Off | Casts shadows from terrain, trees and window bars. Controls direct sunlight on surfaces. Turn off to skip the shadow map. |
-| Direct Sunlight | 1.50 | 0–3, step 0.1 | Requires Real-Time Shadows. Surfaces with zero skylight receive no direct sun. Set to 0 to keep shadows alone. |
-| Shadow Resolution | 1536 | 256, 512, 768, 1024, 1536, 2048, 3072, 4096 | Requires Real-Time Shadows. At a fixed distance, higher resolutions sharpen fine shadows but use more video memory. |
-| Shadow Distance (blocks) | 64 | 32, 48, 64, 96, 128, 160, 192, 256 | Requires Real-Time Shadows. At a fixed resolution, longer distances reduce shadow detail up close. |
-| Directional Shading | On | On, Off | Darkens shaded terrain and entities during daylight. Works independently of Real-Time Shadows. |
-| Glowing Ores | Off | On, Off | Brightens exposed veins, including deepslate ores, Nether ores and ancient debris. Emits no light onto nearby blocks. |

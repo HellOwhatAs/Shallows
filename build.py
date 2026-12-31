@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import tomllib
 from collections import Counter
@@ -16,9 +17,9 @@ PACK = ROOT / "pack"
 MANIFEST = "horizon-shaders.toml"
 ZH_CN = ROOT / "locales" / "zh-CN.toml"
 STAGES = ("sky", "material", "entity", "weather")
-# Horizon 11cd443, horizon-shader-api/src/manifest.rs.
+# Mirror SHADOW_RESOLUTIONS and SHADOW_DISTANCES in horizon-shader-api.
 SHADOW_LIMITS = {"resolution": (256, 8192), "distance": (32, 512)}
-OVERRIDE = re.compile(r"^override (\w+): (bool|f32) = ([^;]+);", re.MULTILINE)
+OVERRIDE = re.compile(r"^override (\w+): (bool|f32|u32) = ([^;]+);", re.MULTILINE)
 
 
 def require(ok: bool, message: str) -> None:
@@ -76,9 +77,32 @@ def inputs(cfg: dict) -> dict[str, bytes]:
     return contents
 
 
+def valid_labels(values) -> bool:
+    return (isinstance(values, list) and 2 <= len(values) <= 32
+            and all(isinstance(v, str) and v.strip() for v in values)
+            and len(set(values)) == len(values))
+
+
+def validate_option(opt: dict) -> None:
+    key, kind = opt["id"], opt["type"]
+    fields = {"bool": set(), "float": {"min", "max", "step"}, "choice": {"values"}}
+    base = {"id", "name", "description", "type", "default"}
+    require(kind in fields and opt.keys() == base | fields[kind], f"invalid option fields for {key}")
+    if kind == "bool":
+        require(type(opt["default"]) is bool, f"invalid switch for {key}")
+    elif kind == "float":
+        # Python considers True == 1, but a TOML boolean isn't a number.
+        require(all(type(opt[k]) in (float, int) and math.isfinite(opt[k])
+                    for k in ("default", "min", "max", "step")),
+                f"invalid slider for {key}")
+    else:
+        require(valid_labels(opt["values"]) and opt["default"] in opt["values"],
+                f"invalid choice labels for {key}")
+
+
 def validate(cfg: dict, files: dict[str, bytes]) -> None:
     require(cfg["api"] == "0.2" and cfg["schema"] == 1, "unexpected shader API")
-    require(bool(re.fullmatch(r"\d+\.\d+\.\d+(?:-Drops)?", cfg["version"])), "invalid version")
+    require(bool(re.fullmatch(r"\d+\.\d+\.\d+", cfg["version"])), "invalid version")
     require(cfg["sky"].get("sun_path_rotation") == -15.0 and "scale" not in cfg["sky"],
             "expected a full-resolution sky with a -15 degree orbit")
     require("reflection" not in cfg, "unexpected planar pass dependency")
@@ -96,6 +120,8 @@ def validate(cfg: dict, files: dict[str, bytes]) -> None:
         require(not unknown, f"unsupported stage keys in {stage}: {sorted(unknown)}")
     validate_pages(cfg)
     options = index(cfg["options"])
+    for opt in options.values():
+        validate_option(opt)
     source = "\n".join(b.decode() for k, b in files.items() if k.endswith(".wgsl"))
     # Validate calls in each actual stage. A global symbol table would hide a
     # missing include if a different stage happened to load the same module.
@@ -110,7 +136,13 @@ def validate(cfg: dict, files: dict[str, bytes]) -> None:
     names = []
     for key, kind, value in OVERRIDE.findall(source):
         names.append(key)
+        require(key in options, f"undeclared shader option {key}")
         opt = options[key]
+        if kind == "u32":
+            # A choice override is the zero-based index of its display label.
+            require(opt["type"] == "choice" and value == f"{opt['values'].index(opt['default'])}u",
+                    f"WGSL and choice differ for {key}")
+            continue
         actual = tomllib.loads("value = " + value)["value"]
         require(opt["type"] == {"bool": "bool", "f32": "float"}[kind]
                 and opt["default"] == actual, f"WGSL and option differ for {key}")
@@ -123,7 +155,7 @@ def validate(cfg: dict, files: dict[str, bytes]) -> None:
     for k, (lo, hi) in SHADOW_LIMITS.items():
         key = cfg["shadow"][k + "_option"]
         opt = options[key]
-        require(opt["type"] == "choice" and opt["default"] in opt["values"]
+        require(opt["type"] == "choice" and all(v.isdecimal() for v in opt["values"])
                 and int(opt["default"]) == cfg["shadow"][k], key)
         values = [int(value) for value in opt["values"]]
         require(2 <= len(values) <= 32 and values == sorted(set(values))
@@ -146,12 +178,23 @@ def localize(source: str, translations: dict) -> str:
     expected = tomllib.loads(source)
     require(translations.keys() == {"description", "pages", "options"}, "invalid locale keys")
     expected["description"] = translations["description"]
+    numeric = {expected["shadow"][k + "_option"] for k in SHADOW_LIMITS}
+    translated_choices = {}
     for section in ("pages", "options"):
         entries = index(expected[section])
         require(entries.keys() == translations[section].keys(), f"locale IDs differ for {section}")
         for key, entry in entries.items():
             labels = translations[section][key]
-            require(labels.keys() == {"name", "description"}, f"invalid labels for {key}")
+            fields = {"name", "description"}
+            if entry.get("type") == "choice" and key not in numeric:
+                # Translate by index. The engine saves the index, not the label.
+                values = labels.get("values")
+                require(valid_labels(values) and len(values) == len(entry["values"]),
+                        f"invalid choice labels for {key}")
+                fields.add("values")
+                entry["default"] = values[entry["values"].index(entry["default"])]
+                translated_choices[key] = {"values": values, "default": entry["default"]}
+            require(labels.keys() == fields, f"invalid labels for {key}")
             entry.update(labels)
 
     # Keep the original TOML layout, comments and numeric spelling. Validate
@@ -170,6 +213,9 @@ def localize(source: str, translations: dict) -> str:
             label = translations[section][key][field] if section else translations[field]
             require(isinstance(label, str) and bool(label.strip()), f"empty translation for {key}.{field}")
             line = field + sep + json.dumps(label, ensure_ascii=False)
+        elif (section == "options" and field in ("values", "default")
+              and key in translated_choices):
+            line = field + sep + json.dumps(translated_choices[key][field], ensure_ascii=False)
         lines.append(line)
     result = "\n".join(lines) + "\n"
     require(tomllib.loads(result) == expected, "unexpected localized manifest changes")
@@ -228,32 +274,50 @@ def archive(files: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
-def build(update_docs: bool = False, *, opengl: bool = False) -> dict[str, bytes]:
+def gl_depth_readers(data: dict[str, bytes]) -> None:
+    # GLSL backends may reject depth textureLoad even in a disabled branch.
+    # Offset .75 places pixel px in the .w lane of the gather footprint.
+    for path, texture, vector, size in (
+        ("water.wgsl", "opaque_depth", "vec2<f32>", "frame.resolution"),
+        ("glass.wgsl", "shadow_map_translucent", "vec2f", "frame.shadow_resolution"),
+    ):
+        load = f"textureLoad({texture}, px, 0)".encode()
+        gather = f"textureGather({texture}, sl_field_sampler, ({vector}(px) + 0.75) / {size}).w".encode()
+        require(data[path].count(load) == 1, f"expected a single depth accessor in {path}")
+        data[path] = data[path].replace(load, gather)
+
+
+def build(update_docs: bool = False, *, opengl: bool = False, preview: bool = False) -> dict[str, bytes]:
     text = (PACK / MANIFEST).read_text(encoding="utf-8")
     cfg = tomllib.loads(text)
     data = inputs(cfg)
     if opengl:
-        # The GLSL backend rejects a depth textureLoad even in a disabled
-        # branch. Select at build time so normal builds keep one integer fetch.
-        # sl_pixel clamps indices and sl_opaque_ready checks frame.resolution.
-        # .75 lies inside the footprint whose top-left (.w) texel is px.
-        load = b"textureLoad(opaque_depth, px, 0)"
-        gather = b"textureGather(opaque_depth, sl_field_sampler, (vec2<f32>(px) + 0.75) / frame.resolution).w"
-        require(data["water.wgsl"].count(load) == 1, "expected a single scene depth accessor")
-        data["water.wgsl"] = data["water.wgsl"].replace(load, gather)
+        gl_depth_readers(data)
     validate(cfg, data)
     translations = tomllib.loads(ZH_CN.read_text(encoding="utf-8"))
     data["LICENSE"] = (ROOT / "LICENSE").read_bytes()
     packages = {}
     for suffix, source in (("", text), ("-zh-CN", localize(text, translations))):
-        guide = settings(tomllib.loads(source), chinese=bool(suffix))
+        cfg_local = tomllib.loads(source)
+        guide = settings(cfg_local, chinese=bool(suffix))
         page = repository_guide(guide, chinese=bool(suffix))
         path = ROOT / "docs" / ("SETTINGS.zh-CN.md" if suffix else "SETTINGS.md")
         if update_docs:
             path.write_text(page, encoding="utf-8", newline="\n")
         require(path.read_text(encoding="utf-8") == page, "run python build.py --update-docs")
         backend = "-OpenGL" if opengl else ""
-        filename = f"Shallows-{cfg['version']}{backend}{suffix}.hshader"
+        stem = "Shallows"
+        if preview:
+            # Keep one stable preview identity across trials, without changing
+            # the saved settings of the release pack or the repository guides.
+            stem = "Shallows-Preview"
+            source = source.replace('id = "shallows"', 'id = "shallows_preview"', 1)
+            source = source.replace('name = "Shallows"', 'name = "Shallows Preview"', 1)
+            preview_cfg = tomllib.loads(source)
+            require(preview_cfg == dict(cfg_local, id="shallows_preview", name="Shallows Preview"),
+                    "unexpected preview manifest changes")
+            guide = settings(preview_cfg, chinese=bool(suffix))
+        filename = f"{stem}-{cfg['version']}{backend}{suffix}.hshader"
         packages[filename] = archive({**data, MANIFEST: source.encode(), "README.md": guide.encode()})
     return packages
 
@@ -264,8 +328,9 @@ def main() -> None:
     parser.add_argument("--check", action="store_true", help="verify without writing archives")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--opengl", action="store_true", help="build an optional GLSL-compatible depth reader")
+    parser.add_argument("--preview", action="store_true", help="use a separate Shallows Preview ID and filename")
     args = parser.parse_args()
-    artifacts = build(args.update_docs, opengl=args.opengl)
+    artifacts = build(args.update_docs, opengl=args.opengl, preview=args.preview)
     if not args.check:
         args.out.mkdir(exist_ok=True, parents=True)
     for filename, content in artifacts.items():

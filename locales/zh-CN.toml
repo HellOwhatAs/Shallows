@@ -2,31 +2,35 @@ description = "一款以自然光照、细腻水体与原版美学为设计理�
 
 [pages.main]
 name = "Shallows 设置"
-description = "水体总开关在「水体与倒影」，方块雨滴在「雨滴涟漪」。"
+description = "直射阳光需开启「实时投影」。水波、倒影和水下效果由「自然水面」统一控制。"
+
+[pages.lighting]
+name = "光照与色彩"
+description = "直射阳光需在「阴影」中开启实时投影。背阴明暗和矿石发光可独立使用。"
+
+[pages.shadows]
+name = "阴影"
+description = "开启实时投影后，可调节阴影边缘、分辨率和距离，也可以试用彩色透光。"
 
 [pages.surface]
 name = "水体与倒影"
 description = "「自然水面」控制整套水体效果。双向折射也影响水下，潜水时的能见度在「水下视野」中调节。"
 
-[pages.dive]
-name = "水下视野"
-description = "开启「自然水面」后，调节水下能见度、仰视时可见的天空范围和水面下方的倒影。"
-
 [pages.waves]
 name = "水波"
 description = "调节晴雨天都有的水波。雨点落下时的波纹在「雨滴涟漪」中调节。"
 
+[pages.dive]
+name = "水下视野"
+description = "开启「自然水面」后，调节水下能见度、仰视时可见的天空范围和水面下方的倒影。"
+
 [pages.rain]
 name = "雨滴涟漪"
-description = "强度和密度由水面与方块共用。下方两个开关只影响方块。"
+description = "水面和方块共用强度与密度。方块靠天光估算遮挡，玻璃下可能仍有雨纹。"
 
 [pages.sky]
 name = "云层"
 description = "云层会随天气变化。这里的设置也会改变水面倒映的云。"
-
-[pages.lighting]
-name = "光照与阴影"
-description = "实时投影控制直射阳光和阴影。背阴明暗、矿石发光可独立使用。"
 
 [options.cloud_amount]
 name = "云量"
@@ -110,7 +114,7 @@ description = "提亮暗处可见的矿纹，包括深层矿石、下界矿石�
 
 [options.direct_sun]
 name = "直射阳光"
-description = "需开启实时投影。天空光为零的表面不接收额外直射。设为 0 时仍保留阴影。"
+description = "需开启「实时投影」。调节向阳面的补光强度。设为 0 时仍可保留阴影及其冷色调。"
 
 [options.rain_ripples]
 name = "涟漪强度"
@@ -127,3 +131,26 @@ description = "在露天方块顶面显示落点起伏和扩散波纹。关闭�
 [options.drop_glint]
 name = "方块雨纹微光"
 description = "需开启「方块雨滴」。关闭后方块上只保留短暂的纹理扭曲，不影响水面反光。"
+
+[options.daylight_stage]
+name = "日光调色"
+description = "选「关闭」保留原有阳光和阴影。「冷暖」让向阳面偏暖、背阴面偏冷。「鲜明」进一步增强向阳面的色彩。"
+values = ["关闭", "冷暖", "鲜明"]
+
+[options.shadow_filter]
+name = "阴影边缘"
+description = "需开启「实时投影」。「硬朗」保留原始边缘。「柔和」平滑近处阴影。「更柔和」还会平滑中距离阴影。"
+values = ["硬朗", "柔和", "更柔和"]
+
+[options.glass_sun]
+name = "彩色透光"
+description = "让透过单层彩色玻璃的阳光给地形染色，12 至 20 格逐渐淡出。需开启实时投影和直射阳光。"
+
+[options.relief_distance]
+name = "方块凹凸距离"
+description = "只在阳光直射处表现方块凹凸感，需开启实时投影和直射阳光。距离以格为单位，设为 0 关闭。从一半距离开始淡出，纹理过细时提前淡出。"
+
+[options.relief_grid]
+name = "凹凸分辨率"
+description = "按方块原始贴图的边长选择。原版用 16×，混合包按主要材质选择。所有参与凹凸计算的方块共用此设置，原始颜色贴图不变。"
+values = ["16×", "32×", "64×", "128×"]

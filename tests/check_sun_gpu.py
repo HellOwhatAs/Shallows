@@ -16,20 +16,23 @@ SUN = (ROOT / "sun.wgsl").read_text(encoding="utf-8")
 COMPARE = "textureSampleCompareLevel(shadow_map, shadow_sampler, q.xy, q.z)"
 assert SUN.count(COMPARE) == 1
 
-SHADER = """
+HEADER = """
 struct Frame {
     sun_direction: vec3f, light_direction: vec3f, shadow_distance: f32,
-    shadow_center_texel: f32, eye_in: u32, rain: f32, has_shadow: u32,
+    shadow_center_texel: f32, shadow_resolution: f32, eye_in: u32, rain: f32, has_shadow: u32, blindness: f32, darkness: f32,
 }
 var<private> frame:Frame;
 var<private> lookups:f32;
 var<private> visibility:f32;
 fn shadow_position(p:vec3f)->vec3f { return p; }
 fn sample_test()->f32 { lookups += 1.; return visibility; }
+""" + SOLAR + "\n" + SUN.replace(COMPARE, "sample_test()")
+
+SHADER = HEADER + """
+override water_receiver: bool = false;
 struct Case { environment:vec4f, surface:vec4f, normal:vec4f, position:vec4f, }
 @group(0) @binding(0) var<storage, read> cases: array<Case>;
 @group(0) @binding(1) var<storage, read_write> results: array<vec4f>;
-""" + SOLAR + "\n" + SUN.replace(COMPARE, "sample_test()") + """
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) id:vec3u) {
     let c = cases[id.x];
@@ -40,12 +43,12 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     frame.light_direction = vec3f(x, sqrt(1. - x*x), 0.);
     frame.sun_direction = c.environment.w * frame.light_direction;
     frame.shadow_distance = 64.;
-    frame.shadow_center_texel = 0.03125;
+    frame.shadow_center_texel = 0.03125; frame.shadow_resolution = 1536.;
     frame.has_shadow = 1u;
     frame.eye_in = u32(c.surface.y);
-    let sun = sl_lighting(c.position.xyz, c.normal.xyz, vec2f(c.surface.z, sky), 0., true);
-    let rgb = sl_sunlit(vec3f(c.surface.x), vec3f(.8), sun.direct);
-    results[id.x] = vec4f(rgb.r, sun.direct, sun.occlusion, lookups);
+    let sun = sl_lighting(c.position.xyz, c.normal.xyz, vec2f(c.surface.z, sky), 0., !water_receiver);
+    let rgb = sl_sunlit(vec3f(c.surface.x), vec3f(.8), vec3f(.8), sun, sky, false, vec3f(1.0));
+    results[id.x] = vec4f(select(rgb.r, sun.darkening, water_receiver), sun.direct, sun.occlusion, lookups);
 }
 """
 
@@ -57,12 +60,36 @@ def case(sky=1/15, visible=1, rain=0, sun=1, lit=.02, water=0, distance=3,
 
 
 def run(*rows, **constants):
+    constants.setdefault("shadow_filter", 0)  # reference single-tap checks
     data = array("f", (x for row in rows for x in row))
     return compute_with_buffers({0: data}, {1: (len(rows), 4, "f")}, SHADER,
                                 constants=constants, n=len(rows))[1].tolist()
 
 
 class DirectSun(unittest.TestCase):
+    def test_only_filter_nearby_visible_receivers(self):
+        distances = (1, 8, 11, 13.99, 14, 24, 28, 31.9, 32, 54, 80)
+        for mode, taps in enumerate((1, 3, 4)):
+            rows = run(*(case(sky=1, distance=d) for d in distances),
+                       shadow_filter=mode)
+            radius = 14 if mode == 1 else 32
+            self.assertEqual([r[3] for r in rows],
+                             [taps if d < radius else int(d < .97 * 64) for d in distances])
+            for _, sun, occ, _ in rows:
+                self.assertAlmostEqual(sun, 1.5, delta=1e-6)
+                self.assertAlmostEqual(occ, 0., delta=1e-6)
+
+    def test_lamp_fills_shadow_without_unmasking_reflections(self):
+        # Report diffuse darkening and reflected-disc occlusion separately.
+        for day in (1, -1):
+            shaded = run(*(case(sky=1, visible=0, block=l, sun=day) for l in (0, 14/15, 1)),
+                         water_receiver=True, shadow_filter=1)
+            for darkness, direct, occ, taps in shaded:
+                self.assertAlmostEqual(occ, 1 if day == 1 else .24, delta=1e-6)
+                self.assertEqual((direct, taps), (0, 3))
+            self.assertGreater(shaded[0][0], shaded[1][0])
+            self.assertGreater(shaded[1][0], shaded[2][0])
+
     def test_full_direct_from_first_sky_level(self):
         rows = run(*(case(sky=k/15) for k in range(1,16)))
         for red, sun, occ, taps in rows:
@@ -163,6 +190,114 @@ class DirectSun(unittest.TestCase):
         self.assertGreater(a[1], b[1])
         self.assertGreater(b[1], 0)
         self.assertAlmostEqual(c[1], .3)
+
+
+class TransmittedSun(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Inject deterministic shadow texels and count lookups in the real WGSL.
+        glass = (ROOT / "glass.wgsl").read_text(encoding="utf-8")
+        glass = glass.replace("textureLoad(shadow_color, px, 0)", "test_color()")
+        glass = glass.replace("textureLoad(shadow_map_translucent, px, 0)", "test_depth()")
+        cls.header = HEADER + """
+        var<private> transmission: vec4f;
+        var<private> z_test: f32;
+        fn test_color() -> vec4f { lookups += 1.; return transmission; }
+        fn test_depth() -> f32 { lookups += 1.; return z_test; }
+        """ + glass + """
+        @group(0) @binding(0) var<storage, read_write> rows: array<vec4f>;
+        """
+
+    def test_glass_tints_only_direct_light_behind_coloured_panes(self):
+        code = self.header + """
+        @compute @workgroup_size(1)
+        fn main(@builtin(global_invocation_id) id:vec3u) {
+            let i = id.x;
+            frame.light_direction = vec3f(0.,1.,0.);
+            frame.sun_direction = frame.light_direction;
+            frame.shadow_resolution = 1536.;
+            var sun = SlLighting(0.,0.,1.5,vec3f(.5));
+            var pos = vec3f(0.,0.,2.);
+            transmission = vec4f(.88,.02,.02,.6);
+            z_test = .496;
+            if i==1u { transmission = vec4f(.05,.4,.7,1.); } // water
+            if i==2u { transmission = vec4f(1.); }             // empty
+            if i==3u { transmission = vec4f(.9,.9,.9,.6); }   // neutral glass
+            if i==4u { z_test = .52; }                        // receiver above glass
+            if i==5u { sun.direct = 0.; }                     // no sunlight
+            if i==6u { pos.z = 24.; }                         // outside range
+            if i==7u { transmission.a = .02; }                // very faint texel
+            if i==8u { frame.light_direction.y = .1; }         // low light
+            if i==9u { pos.z = 16.; }                          // partial fade
+            if i==10u { transmission = vec4f(0.,0.,0.,.6); }
+            if i==11u { transmission = vec4f(.0005,.0005,.0005,.6); }
+            if i==12u { transmission = vec4f(.088,.002,.002,.6); } // same hue, darker
+            let gain = sl_glass_tint(pos, sun);
+            let rgb = sl_sunlit(vec3f(.1), vec3f(.3), vec3f(.3), sun, 1., true, gain);
+            rows[i] = vec4f(rgb, lookups);
+        }
+        """
+
+        taps = [2, 1, 1, 1, 2, 0, 0, 1, 0, 2, 1, 1, 2]
+
+        def probe(**options):
+            return compute_with_buffers({}, {0: (len(taps), 4, "f")}, code,
+                                        constants=options, n=len(taps))[0].tolist()
+
+        off = probe(glass_sun=False)
+        on = probe(glass_sun=True)
+        self.assertEqual(probe(), off)
+        self.assertEqual([row[3] for row in off], [0] * len(taps))
+        self.assertEqual([row[3] for row in on], taps)
+        self.assertAlmostEqual(on[0][0], off[0][0])
+        for channel in (1, 2):
+            self.assertTrue(.1 <= on[0][channel] < on[9][channel] < off[0][channel])
+        for i in (*range(1, 9), 10, 11):
+            self.assertEqual(on[i][:3], off[i][:3])
+        for channel in range(3):
+            self.assertAlmostEqual(on[12][channel], on[0][channel], places=6)
+
+    def test_low_sun_tint_fades_in_without_changing_direct_light(self):
+        # A wall facing the sun still receives strong direct light near the horizon.
+        # Keep the pane fixed and measure the transition against an untinted wall.
+        code = self.header + """
+        @compute @workgroup_size(1)
+        fn main(@builtin(global_invocation_id) id:vec3u) {
+            let i = id.x;
+            let y = array(.1599, .16, .1601, .19, .22, .2201)[i];
+            frame.light_direction = vec3f(sqrt(1. - y*y), y, 0.);
+            frame.sun_direction = frame.light_direction;
+            frame.shadow_distance = 64.;
+            frame.shadow_resolution = 1536.;
+            frame.has_shadow = 1u;
+            visibility = 1.;
+            let pos = vec3f(0., 0., .5);
+            let sun = sl_lighting(pos, vec3f(1.,0.,0.), vec2f(0.,1.), 0., true);
+            lookups = 0.;
+            transmission = vec4f(.88,.02,.02,.6);
+            z_test = .496;
+            let gain = sl_glass_tint(pos, sun);
+            let rgb = sl_sunlit(vec3f(.1), vec3f(.1), vec3f(.3), sun, 1., true, gain);
+            rows[i] = vec4f(rgb, lookups);
+        }
+        """
+
+        def probe(enabled):
+            return compute_with_buffers({}, {0: (6, 4, "f")}, code,
+                                        constants={"glass_sun": enabled}, n=6)[0].tolist()
+
+        off, on = probe(False), probe(True)
+        self.assertEqual([row[3] for row in on], [0, 0, 2, 2, 2, 2])
+        self.assertEqual(on[:2], off[:2])
+        for untinted, tinted in zip(off, on):
+            self.assertAlmostEqual(untinted[0], tinted[0], places=6)
+        for channel in (1, 2):
+            # Compare the fraction of incident light removed after subtracting ambient.
+            loss = [(a[channel] - b[channel]) / (a[channel] - .1) for a, b in zip(off, on)]
+            self.assertLess(loss[2], .001)
+            self.assertGreater(loss[4], .8)
+            self.assertAlmostEqual(loss[3], .5 * loss[4], delta=.001)
+            self.assertAlmostEqual(loss[4], loss[5], delta=.001)
 
 
 if __name__ == "__main__":

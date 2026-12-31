@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import build
 import numpy as np
 import wgpu
-from check_pipeline_gpu import PRE, VS, unpack
+from check_pipeline_gpu import PRE, inactive_glass, VS, unpack
 from PIL import Image
 
 
@@ -141,6 +141,7 @@ class WaterExits(unittest.TestCase):
         cls.resources = {
             0: {"buffer": cls.out}, 1: {"buffer": cls.cfg},
             2: depth, 3: d.create_sampler(compare="less"),  # shadows disabled
+            **inactive_glass(depth, field),
             4: field, 5: repeat, 9: waves, 10: repeat, 11: depth,
             13: rain, 14: d.create_sampler(min_filter="linear", mag_filter="linear"),
         }

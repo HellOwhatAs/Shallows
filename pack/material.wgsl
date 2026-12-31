@@ -38,14 +38,26 @@ fn sl_ore(lit: vec3<f32>, albedo: vec3<f32>, input: MaterialInput) -> vec3<f32> 
     return max(lit, glow);
 }
 
+// Undo the baked wall shade for sunlight. The reciprocals of 0.6^2.2 (E/W)
+// and 0.8^2.2 (N/S) are the same for near and distant terrain. Keep the
+// sprite as a ceiling for models that opt out of vanilla face shading.
+fn sl_sun_surface(albedo: vec3f, shaded: vec3f, normal: vec3f) -> vec3f {
+    let ew = select(1.0, 3.076573, abs(normal.x) > 0.998);
+    let gain = select(ew, 1.633812, abs(normal.z) > 0.998);
+    return min(albedo, shaded * gain);
+}
+
 fn material(input: MaterialInput) -> Surface {
     let original = input.albedo * vec4<f32>(input.lit_tint, 1.0);
     if frame.dimension != 0 {
         return sl_vanilla_fog(vec4<f32>(sl_ore(original.rgb, input.albedo.rgb, input), original.a), input.position);
     }
+    let opaque = !input.translucent && input.fluid == 0u;
+    let sun = sl_lighting(input.position, input.normal, input.light, input.emission, opaque);
+    let relief = sl_relief(input, sun);
+    // Leave the rain lookup after relief to shorten the lifetime of its colour.
+    // Both helpers take derivatives before any divergent water exit.
     let drop = sl_drop(input);
-    let sun = sl_lighting(input.position, input.normal, input.light, input.emission,
-                          !input.translucent && input.fluid == 0u);
     if input.fluid == 1u && sky_sheen {
         let scatter = input.lightmap * vec3<f32>(0.002, 0.038, 0.052)
                     + input.lit_tint * vec3<f32>(0.085, 0.112, 0.062);
@@ -62,7 +74,10 @@ fn material(input: MaterialInput) -> Surface {
     let lit = drop.rgb * input.lit_tint * (1.0 - sun.darkening);
     // The baked vertex colour carries biome tint, face shading and AO.
     let surface = drop.rgb * input.shaded_tint.rgb;
-    let sunlit = sl_sunlit(lit, surface, sun.direct);
+    let sun_surface = sl_sun_surface(drop.rgb, surface, input.normal);
+    let transmission = sl_glass_tint(input.position, sun) * relief;
+    let sunlit = sl_sunlit(lit, surface, sun_surface, sun, input.light.y,
+                           opaque && input.emission <= 0.0, transmission);
     // Use the same displaced texel for the vein mask and the lit surface.
     let c = vec4<f32>(sl_drop_light(sl_ore(sunlit, drop.rgb, input), drop.a), original.a);
     return sl_scene_fog(c, input.position);

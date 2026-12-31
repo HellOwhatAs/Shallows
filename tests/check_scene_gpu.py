@@ -110,20 +110,25 @@ def sky_tests(dev, sky, textures):
         raise AssertionError("The test needs both a moon and a visible star field")
 
 
-def receiver_tests(dev, stages, strength):
-    # Keep the pack's two entry points. Supply one common shadow visibility
-    # control, deterministic fog (none) and identical surface colour inputs.
-    prefix = PRE
+def dry_terrain(stages):
+    """Use the packaged material with a controlled shadow map and no scene bindings."""
     # Exclude the water and rain texture branches (no scene bindings in this compute test).
     mat = stages["material"].replace("sl_drop(input)", "vec4f(input.albedo.rgb, 0.)")
     mat = mat[: mat.index("    if input.fluid == 1u && sky_sheen")] + mat[mat.index("    let lit = drop.rgb") :]
-    ent = stages["entity"]
-    src = prefix + mat + "\n" + ent[ent.index("fn entity(") :]
+    # This fixture compares untextured dry receivers under identical light.
+    glass = "sl_glass_tint(input.position, sun)"
+    assert mat.count(glass) == 1
+    mat = mat.replace(glass, "vec3f(1.0)")
     cmp = "textureSampleCompareLevel(shadow_map, shadow_sampler, q.xy, q.z)"
-    assert src.count(cmp) == 1
+    assert mat.count(cmp) == 1
+    return PRE + "var<private> test_shadow_sample:f32;\n" + mat.replace(cmp, "test_shadow_sample")
+
+
+def receiver_tests(dev, stages, strength, stage=0.):
+    # Compare both entry points under identical lighting.
+    ent = stages["entity"]
     src = (
-        "var<private> test_shadow_sample:f32;\n"
-        + src.replace(cmp, "test_shadow_sample")
+        dry_terrain(stages) + "\n" + ent[ent.index("fn entity(") :]
         + """
     @group(0) @binding(0) var<storage,read_write> colors:array<vec4f>;
     @compute @workgroup_size(1)
@@ -131,7 +136,7 @@ def receiver_tests(dev, stages, strength):
         let i=id.x;
         frame.has_shadow=1u;frame.sun_direction=vec3f(0.,1.,0.);
         frame.light_direction=frame.sun_direction;
-        frame.shadow_distance=64.;frame.shadow_center_texel=1./32.;
+        frame.shadow_distance=64.;frame.shadow_center_texel=1./32.;frame.shadow_resolution=1536.;
         test_shadow_sample=select(1.,0.,i==0u);frame.eye_in=select(0u,1u,i==2u||i==4u);
         let sky=select(1.,0.,i==3u || i==4u);
         let lm=select(.5,.05,sky==0.);
@@ -149,12 +154,24 @@ def receiver_tests(dev, stages, strength):
         }
         if i==12u {m.light=vec2f(1.,0.);}
         if i==13u {m.normal=vec3f(0.,-1.,0.);}
+        if i>=14u {
+            m.albedo=vec4f(.25,.25,.25,1.);
+            m.light.x=select(0.,.8,i%2u==1u);
+            m.lightmap=vec3f(1.);m.lit_tint=m.lightmap;
+            test_shadow_sample=select(1.,0.,i>=16u);
+        }
         var e:EntityInput;
         e.position=m.position;e.normal=m.normal;e.albedo=m.albedo;
         e.light=m.light;e.lightmap=m.lightmap;e.tint=vec4f(1.);e.shade=1.;e.kind=1u;
         e.translucent=i==7u;
         e.full_light=i==8u;
-        if i==9u {e.overlay=vec4f(.3,.4,.2,.5);m.albedo.r=pow(mix(pow(m.albedo.r,1./2.2),pow(.3,1./2.2),.5),2.2);}
+        // A chroma-aware receiver also reads G and B for the red output.
+        // Match the complete entity overlay on the terrain comparison swatch.
+        if i==9u {
+            e.overlay=vec4f(.3,.4,.2,.5);
+            let tint=mix(pow(m.albedo.rgb,vec3f(1./2.2)),pow(e.overlay.rgb,vec3f(1./2.2)),e.overlay.a);
+            m.albedo=vec4f(pow(tint,vec3f(2.2)),1.);
+        }
         let block=entity(e).color.r;
         e.kind=0u;
         let surface=material(m).color;
@@ -165,9 +182,9 @@ def receiver_tests(dev, stages, strength):
     mod = dev.create_shader_module(code=src)
     p = dev.create_compute_pipeline(
         layout="auto",
-        compute={"module": mod, "entry_point": "test", "constants": {"direct_sun": strength}},
+        compute={"module": mod, "entry_point": "test", "constants": {"direct_sun": strength, "daylight_stage": stage}},
     )
-    count = 14
+    count = 18
     out = dev.create_buffer(size=16 * count, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)
     g = dev.create_bind_group(
         layout=p.get_bind_group_layout(0), entries=[{"binding": 0, "resource": {"buffer": out}}]
@@ -188,7 +205,7 @@ class SceneLighting(unittest.TestCase):
     def setUpClass(cls):
         cls.dev = wgpu.gpu.request_adapter_sync().request_device_sync()
         blob = next(iter(build.build().values()))
-        _, cls.stages = unpack(blob)
+        _, cls.stages = unpack(blob, compute=True)
         with ZipFile(BytesIO(blob)) as z:
             cls.textures = {k: z.read(k + ".png") for k in ("extent", "field")}
 
